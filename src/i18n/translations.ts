@@ -86,6 +86,7 @@ export interface TranslationBundle {
     lowStock: string;
     onRestockList: string;
     salesSummary: string;
+    todaysSummaryBtn: string;
     daily: string;
     weekly: string;
     todayLabel: string;
@@ -274,6 +275,17 @@ export interface TranslationBundle {
     confirmResetPrompt: string;
     confirmResetBtn: string;
     cancelResetBtn: string;
+    shopUpiLabel: string;
+    shopUpiPlaceholder: string;
+    dukaanBandTitle: string;
+    dukaanBandSubtitle: string;
+    cashCollected: string;
+    upiCollected: string;
+    newUdhaarGiven: string;
+    udhaarRecovered: string;
+    topSellingItem: string;
+    noSalesYet: string;
+    exportWhatsApp: string;
   };
 }
 
@@ -319,6 +331,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       lowStock: 'Low Stock',
       onRestockList: 'on restock list',
       salesSummary: 'Sales Summary',
+      todaysSummaryBtn: "Today's Summary",
       daily: 'Daily',
       weekly: 'Weekly',
       todayLabel: 'Today',
@@ -530,6 +543,17 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       confirmResetPrompt: 'Reset all demo data?',
       confirmResetBtn: 'Confirm',
       cancelResetBtn: 'Cancel',
+      shopUpiLabel: 'Shop UPI ID (for scannable QR)',
+      shopUpiPlaceholder: 'e.g. myshop@okicici',
+      dukaanBandTitle: "Dukaan Band — Today's Summary",
+      dukaanBandSubtitle: 'End-of-day cash, UPI & udhaar closing',
+      cashCollected: 'Cash Collected',
+      upiCollected: 'UPI Collected',
+      newUdhaarGiven: 'New Udhaar Given',
+      udhaarRecovered: 'Udhaar Recovered',
+      topSellingItem: 'Top-Selling Item Today',
+      noSalesYet: 'No items sold today yet',
+      exportWhatsApp: 'Send Daily Summary on WhatsApp',
     },
   },
 
@@ -573,6 +597,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       lowStock: 'कम स्टॉक',
       onRestockList: 'रीस्टॉक लिस्ट में',
       salesSummary: 'बिक्री सारांश',
+      todaysSummaryBtn: 'आज का हिसाब',
       daily: 'दैनिक',
       weekly: 'साप्ताहिक',
       todayLabel: 'आज',
@@ -779,6 +804,17 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       confirmResetPrompt: 'सारा डेमो डेटा रीसेट करें?',
       confirmResetBtn: 'हाँ, रीसेट',
       cancelResetBtn: 'नहीं',
+      shopUpiLabel: 'दुकान का UPI ID (स्कैन QR के लिए)',
+      shopUpiPlaceholder: 'जैसे: myshop@okicici',
+      dukaanBandTitle: 'दुकान बंद — आज का हिसाब',
+      dukaanBandSubtitle: 'दिन भर का कैश, UPI और उधार हिसाब',
+      cashCollected: 'कुल कैश आया',
+      upiCollected: 'कुल UPI आया',
+      newUdhaarGiven: 'नया उधार दिया',
+      udhaarRecovered: 'उधार वापस आया',
+      topSellingItem: 'आज सबसे ज़्यादा बिका',
+      noSalesYet: 'आज अभी तक कोई बिक्री नहीं हुई',
+      exportWhatsApp: 'WhatsApp पर आज का हिसाब भेजें',
     },
   },
 
@@ -822,6 +858,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       lowStock: 'কম স্টক',
       onRestockList: 'রিস্টক লিস্টে',
       salesSummary: 'বিক্রির হিসাব',
+      todaysSummaryBtn: 'আজকের হিসাব',
       daily: 'দৈনিক',
       weekly: 'সাপ্তাহিক',
       todayLabel: 'আজ',
@@ -1030,6 +1067,17 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       confirmResetPrompt: 'সব ডেমো ডেটা রিসেট করবেন?',
       confirmResetBtn: 'হ্যাঁ, রিসেট',
       cancelResetBtn: 'না',
+      shopUpiLabel: 'দোকানের UPI ID (QR কোডের জন্য)',
+      shopUpiPlaceholder: 'যেমন: myshop@okicici',
+      dukaanBandTitle: 'দোকান বন্ধ — আজকের হিসাব',
+      dukaanBandSubtitle: 'সারাদিনের নগদ, UPI ও বাকি হিসাব',
+      cashCollected: 'মোট নগদ এসেছে',
+      upiCollected: 'মোট UPI এসেছে',
+      newUdhaarGiven: 'নতুন ধার দেওয়া',
+      udhaarRecovered: 'বাকি আদায়',
+      topSellingItem: 'আজ সবচেয়ে বেশি বিক্রি',
+      noSalesYet: 'আজ এখনও কোনো বিক্রি হয়নি',
+      exportWhatsApp: 'WhatsApp-এ আজকের হিসাব পাঠান',
     },
   },
 };

@@ -41,7 +41,12 @@ import { DashboardScreen } from './components/DashboardScreen';
 import { UdhaarScreen } from './components/UdhaarScreen';
 import { InventoryScreen } from './components/InventoryScreen';
 import { ReceiptsScreen } from './components/ReceiptsScreen';
-import { GeminiSettingsModal, UpiDemoModal, WhatsAppDemoModal } from './components/DemoModals';
+import {
+  DukaanBandModal,
+  GeminiSettingsModal,
+  UpiDemoModal,
+  WhatsAppDemoModal,
+} from './components/DemoModals';
 import { LanguageOnboardingModal } from './components/LanguageOnboardingModal';
 
 export function App() {
@@ -74,6 +79,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [showDukaanBand, setShowDukaanBand] = useState<boolean>(false);
   const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() =>
     Boolean(storageService.getGeminiApiKey())
   );
@@ -1174,6 +1180,7 @@ export function App() {
               restockList={restockList}
               onNavigateTab={setActiveTab}
               onRunSampleCommand={(text) => handleCommandSubmit(text, 'quick_sample', 0.95)}
+              onOpenDukaanBand={() => setShowDukaanBand(true)}
               onInspectTransaction={(tx) =>
                 setActiveCard({
                   kind: 'bill_saved',
@@ -1456,6 +1463,15 @@ export function App() {
 
         {showOnboarding && (
           <LanguageOnboardingModal onSelectLanguage={handleSelectAppLang} />
+        )}
+
+        {showDukaanBand && (
+          <DukaanBandModal
+            lang={activeLang}
+            transactions={transactions}
+            products={products}
+            onClose={() => setShowDukaanBand(false)}
+          />
         )}
       </div>
     </div>

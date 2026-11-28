@@ -30,6 +30,7 @@ import {
 const STORAGE_KEY = 'saybill_kirana_store_v5';
 const GEMINI_KEY_STORAGE = 'saybill_gemini_api_key';
 const LANG_STORAGE_KEY = 'saybill_lang';
+const SHOP_UPI_STORAGE_KEY = 'saybill_shop_upi_id';
 
 export interface PersistedStoreData {
   products: Product[];
@@ -147,6 +148,28 @@ export const storageService = {
   clearSavedAppLang(): void {
     try {
       window.localStorage.removeItem(LANG_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  },
+
+  getShopUpiId(): string {
+    try {
+      const saved = window.localStorage.getItem(SHOP_UPI_STORAGE_KEY)?.trim();
+      return saved || demoUpiService.merchantVpa;
+    } catch {
+      return demoUpiService.merchantVpa;
+    }
+  },
+
+  setShopUpiId(upiId: string): void {
+    try {
+      const trimmed = upiId.trim();
+      if (!trimmed) {
+        window.localStorage.removeItem(SHOP_UPI_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(SHOP_UPI_STORAGE_KEY, trimmed);
+      }
     } catch {
       // ignore
     }
@@ -656,21 +679,76 @@ export const demoWhatsAppService = {
     const encoded = encodeURIComponent(message);
     return target ? `https://wa.me/${target}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
   },
+
+  buildDukaanBandSummary(
+    stats: {
+      cashCollected: number;
+      upiCollected: number;
+      newUdhaarGiven: number;
+      udhaarRecovered: number;
+      topItemLabel: string;
+    },
+    lang: AppLang = 'en',
+    shopName = 'Maa Annapurna Kirana Store'
+  ): string {
+    const dateStr = new Date().toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+    if (lang === 'hi') {
+      return [
+        `*${shopName}* — दुकान बंद हिसाब (${dateStr})`,
+        `----------------`,
+        `कैश आया: ₹${stats.cashCollected}`,
+        `UPI आया: ₹${stats.upiCollected}`,
+        `नया उधार दिया: ₹${stats.newUdhaarGiven}`,
+        `उधार वापस आया: ₹${stats.udhaarRecovered}`,
+        `सबसे ज़्यादा बिका: ${stats.topItemLabel}`,
+        `----------------`,
+        `SayBill द्वारा तैयार 🙏`,
+      ].join('\n');
+    }
+    if (lang === 'bn') {
+      return [
+        `*${shopName}* — দোকান বন্ধের হিসাব (${dateStr})`,
+        `----------------`,
+        `নগদ এসেছে: ₹${stats.cashCollected}`,
+        `UPI এসেছে: ₹${stats.upiCollected}`,
+        `নতুন ধার দেওয়া: ₹${stats.newUdhaarGiven}`,
+        `বাকি আদায়: ₹${stats.udhaarRecovered}`,
+        `সবচেয়ে বেশি বিক্রি: ${stats.topItemLabel}`,
+        `----------------`,
+        `SayBill দ্বারা তৈরি 🙏`,
+      ].join('\n');
+    }
+    return [
+      `*${shopName}* — Dukaan Band Closing (${dateStr})`,
+      `----------------`,
+      `Cash Collected: ₹${stats.cashCollected}`,
+      `UPI Collected: ₹${stats.upiCollected}`,
+      `New Udhaar Given: ₹${stats.newUdhaarGiven}`,
+      `Udhaar Recovered: ₹${stats.udhaarRecovered}`,
+      `Top-Selling Item: ${stats.topItemLabel}`,
+      `----------------`,
+      `Generated with SayBill 🙏`,
+    ].join('\n');
+  },
 };
 
 /**
- * DEMO-ONLY UPI Payment Intent & QR generator.
- * Simulates a UPI payment link/QR; does NOT connect to live NPCI/banking gateways.
+ * Dynamic UPI Payment Intent & QR generator.
  */
 export const demoUpiService = {
   isLiveBankingConnected: false,
-  modeLabel: 'Simulated Demo QR / UPI Intent (No live bank settlement)',
+  modeLabel: 'Dynamic UPI QR & Intent (Scan with GPay / PhonePe / Paytm)',
   merchantVpa: 'kirana.saybill@okaxis',
   merchantName: 'Maa Annapurna Kirana Store',
 
-  buildUpiIntentUri(amount: number, note: string): string {
+  buildUpiIntentUri(amount: number, note: string, customVpa?: string): string {
+    const vpa = customVpa?.trim() || storageService.getShopUpiId();
     const params = new URLSearchParams({
-      pa: this.merchantVpa,
+      pa: vpa,
       pn: this.merchantName,
       am: amount.toFixed(2),
       cu: 'INR',
