@@ -365,9 +365,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
         'No Bengali voice on this browser — add a Gemini API key or test on mobile Chrome/Edge for native Bengali audio',
       noNativeHi:
         'No Hindi voice on this browser — add a Gemini API key or test on mobile Chrome/Edge for native Hindi audio',
-      micBlocked: 'Microphone permission denied. Type below or use Quick-Test Samples.',
+      micBlocked: 'Microphone access denied — type or tap a sample command below',
       micUnavailable:
-        'Browser Web Speech mic unavailable here. Type below or use Quick-Test Samples.',
+        'Voice requires Chrome/Edge — type or tap a sample command below',
       confirmHint: 'Listening — say "Confirm" / "Haan" to save, or "Cancel"',
       sayOptionPrompt: 'Say "1" for {a} or "2" for {b}',
       howManyPrompt: 'How many {unit} of {name}?',
@@ -629,8 +629,8 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       samplesHeading: 'टेस्ट करने के लिए किसी भी कमांड पर टैप करें',
       noNativeBn: 'इस ब्राउज़र में बांग्ला आवाज़ नहीं है — Gemini API कुंजी जोड़ें या मोबाइल Chrome/Edge पर सुनें',
       noNativeHi: 'इस ब्राउज़र में हिन्दी आवाज़ नहीं है — Gemini API कुंजी जोड़ें या मोबाइल Chrome/Edge पर सुनें',
-      micBlocked: 'माइक की अनुमति नहीं है। टाइप करें या नीचे सैंपल दबाएं।',
-      micUnavailable: 'ब्राउज़र माइक उपलब्ध नहीं है। टाइप करें या सैंपल उपयोग करें।',
+      micBlocked: 'माइक की अनुमति नहीं है — नीचे टाइप करें या सैंपल कमांड दबाएं',
+      micUnavailable: 'वॉइस के लिए Chrome/Edge ज़रूरी है — नीचे टाइप करें या सैंपल कमांड दबाएं',
       confirmHint: 'सुन रहा हूँ — सेव करने के लिए "हाँ" / "कन्फर्म" बोलें या "नहीं"',
       sayOptionPrompt: '{a} के लिए "1" या {b} के लिए "2" बोलें',
       howManyPrompt: '{name} के कितने {unit}?',
@@ -892,8 +892,8 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
         'এই ব্রাউজারে বাংলা ভয়েস নেই — Gemini API কী দিন বা মোবাইল Chrome/Edge-এ শুনুন',
       noNativeHi:
         'এই ব্রাউজারে হিন্দি ভয়েস নেই — Gemini API কী দিন বা মোবাইল Chrome/Edge-এ শুনুন',
-      micBlocked: 'মাইকের অনুমতি নেই। নিচে লিখুন বা নমুনা কমান্ড ট্যাপ করুন।',
-      micUnavailable: 'এই ব্রাউজারে মাইক নেই। নিচে লিখুন বা নমুনা ব্যবহার করুন।',
+      micBlocked: 'মাইকের অনুমতি নেই — নিচে লিখুন বা নমুনা কমান্ড ট্যাপ করুন',
+      micUnavailable: 'ভয়েসের জন্য Chrome/Edge প্রয়োজন — নিচে লিখুন বা নমুনা কমান্ড ট্যাপ করুন',
       confirmHint: 'শুনছি — সেভ করতে "হ্যাঁ" / "ঠিক আছে" বলুন, অথবা "না"',
       sayOptionPrompt: '{a}-এর জন্য "১" অথবা {b}-এর জন্য "২" বলুন',
       howManyPrompt: '{name} কত {unit} লাগবে?',
