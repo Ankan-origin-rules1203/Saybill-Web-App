@@ -516,7 +516,29 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
 
                       <div className="flex items-center gap-2 shrink-0">
                         {isMissingQty || editMode ? (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
+                            {editMode && (
+                              <button
+                                type="button"
+                                aria-label="Decrease quantity"
+                                onClick={() => {
+                                  const step = item.product?.isLoose ? 0.5 : 1;
+                                  const nextQty = Math.max(
+                                    0.25,
+                                    Number(((item.quantity ?? 1) - step).toFixed(2))
+                                  );
+                                  const nextItems = card.items.map((it) =>
+                                    it.tempId === item.tempId
+                                      ? { ...it, quantity: nextQty, missingField: undefined }
+                                      : it
+                                  );
+                                  onUpdateDraftBill({ ...card, items: nextItems });
+                                }}
+                                className="h-8 w-7 rounded-lg border border-stone-300 bg-white font-extrabold text-stone-700 hover:bg-stone-100 active:scale-95"
+                              >
+                                −
+                              </button>
+                            )}
                             <input
                               type="number"
                               step="0.25"
@@ -538,19 +560,38 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
                                 );
                                 onUpdateDraftBill({ ...card, items: nextItems });
                               }}
-                              className={`w-20 rounded-xl px-2.5 py-1.5 text-center text-base font-extrabold tabular-nums focus:outline-none ${
+                              className={`w-16 rounded-xl px-2 py-1.5 text-center text-base font-extrabold tabular-nums focus:outline-none ${
                                 isMissingQty
                                   ? 'border-2 border-amber-500 bg-amber-100 text-amber-950 ring-2 ring-amber-300'
                                   : 'border border-stone-300 bg-white'
                               }`}
                             />
+                            {editMode && (
+                              <button
+                                type="button"
+                                aria-label="Increase quantity"
+                                onClick={() => {
+                                  const step = item.product?.isLoose ? 0.5 : 1;
+                                  const nextQty = Number(((item.quantity ?? 0) + step).toFixed(2));
+                                  const nextItems = card.items.map((it) =>
+                                    it.tempId === item.tempId
+                                      ? { ...it, quantity: nextQty, missingField: undefined }
+                                      : it
+                                  );
+                                  onUpdateDraftBill({ ...card, items: nextItems });
+                                }}
+                                className="h-8 w-7 rounded-lg border border-stone-300 bg-white font-extrabold text-stone-700 hover:bg-stone-100 active:scale-95"
+                              >
+                                +
+                              </button>
+                            )}
                             <span className="text-xs font-semibold text-stone-600">
-                              {item.product.unit}
+                              {getLocalizedUnit(item.product.unit, lang)}
                             </span>
                           </div>
                         ) : (
                           <span className="text-sm font-semibold text-stone-700 bg-white px-2.5 py-1 rounded-lg border border-stone-200">
-                            {item.quantity} {item.product.unit}
+                            {item.quantity} {getLocalizedUnit(item.product.unit, lang)}
                           </span>
                         )}
 
