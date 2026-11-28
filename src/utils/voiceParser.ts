@@ -212,7 +212,7 @@ export function findMatchingProducts(phrase: string, products: Product[]): Produ
   return [];
 }
 
-function extractQuantityAndUnit(clause: string): {
+export function extractQuantityAndUnit(clause: string): {
   quantity: number | null;
   unit: UnitType | null;
   displayQuantity?: string;
@@ -288,6 +288,10 @@ function extractQuantityAndUnit(clause: string): {
         'wala',
         'give',
         'add',
+        'stock',
+        'restock',
+        'restocking',
+        'karo',
         'please',
         'aur',
         'ar',
@@ -658,6 +662,26 @@ export function parseVoiceCommand(
       kind: 'restock_add',
       rawText,
       productName: matchedProduct ? matchedProduct.name : titleCase(remainder || stripped),
+      matchedProduct,
+      ambiguousMatches: matches.length > 1 ? matches : undefined,
+      quantity,
+      unit: matchedProduct ? matchedProduct.unit : unit ?? 'kg',
+    };
+  }
+
+  // Explicit stock additions are distinct from adding an item to the wholesale restock list.
+  const isInventoryRestock =
+    /\brestock(?:ing)?\b/i.test(normalized) ||
+    (/\b(?:add|jodo|jod)\b/i.test(normalized) &&
+      (/\bstock\b/i.test(normalized) || /^add\b/i.test(normalized)));
+  if (isInventoryRestock) {
+    const { quantity, unit, remainder } = extractQuantityAndUnit(normalized);
+    const matches = findMatchingProducts(remainder, products);
+    const matchedProduct = matches.length === 1 ? matches[0] : undefined;
+    return {
+      kind: 'inventory_restock',
+      rawText,
+      productName: matchedProduct ? matchedProduct.name : titleCase(remainder || normalized),
       matchedProduct,
       ambiguousMatches: matches.length > 1 ? matches : undefined,
       quantity,

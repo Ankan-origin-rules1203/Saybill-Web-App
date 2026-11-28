@@ -168,6 +168,15 @@ export type ParsedCommandResult =
       ambiguousMatches?: Product[];
     }
   | {
+      kind: 'inventory_restock';
+      rawText: string;
+      productName: string;
+      matchedProduct?: Product;
+      quantity: number | null;
+      unit: UnitType;
+      ambiguousMatches?: Product[];
+    }
+  | {
       kind: 'undo';
       rawText: string;
     }

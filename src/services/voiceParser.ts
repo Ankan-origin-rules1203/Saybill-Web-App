@@ -25,7 +25,8 @@ export interface GeminiVoiceResponse {
     | 'balance_check'
     | 'stock_check'
     | 'low_stock_query'
-    | 'restock';
+    | 'restock'
+    | 'inventory_restock';
   customerName?: string | null;
   paymentMode?: PaymentMode | null;
   directAmount?: number | null;
@@ -150,6 +151,26 @@ function mapGeminiJsonToResult(
       };
     }
 
+    case 'inventory_restock': {
+      const first = data.items?.[0];
+      const nameOrTerm = first?.spokenName || rawText;
+      const matched = first?.productId
+        ? catalog.find((p) => p.id === first.productId)
+        : findMatchingProducts(nameOrTerm, catalog)[0];
+      const ambiguousMatches = first?.ambiguousOptions?.length
+        ? catalog.filter((p) => first.ambiguousOptions!.includes(p.id))
+        : undefined;
+      return {
+        kind: 'inventory_restock',
+        rawText,
+        productName: matched ? matched.name : titleCase(nameOrTerm),
+        matchedProduct: matched,
+        ambiguousMatches: ambiguousMatches && ambiguousMatches.length > 1 ? ambiguousMatches : undefined,
+        quantity: typeof first?.quantity === 'number' && first.quantity > 0 ? first.quantity : null,
+        unit: matched ? matched.unit : first?.unit ?? 'kg',
+      };
+    }
+
     case 'bill': {
       const items: DraftBillItem[] = (data.items || []).map((it, idx) => {
         const ambigProducts =
@@ -264,7 +285,7 @@ export async function parseVoiceCommand(
     const prompt = `You are the voice command parser for SayBill, an Indian kirana store billing and udhaar app.
 Parse the shopkeeper's utterance into STRICT JSON matching this exact TypeScript shape:
 {
-  "intent": "bill" | "direct_udhaar" | "repayment" | "balance_check" | "stock_check" | "low_stock_query" | "restock",
+  "intent": "bill" | "direct_udhaar" | "repayment" | "balance_check" | "stock_check" | "low_stock_query" | "restock" | "inventory_restock",
   "customerName": string | null,
   "paymentMode": "cash" | "upi" | "udhaar",
   "directAmount": number | null,
@@ -280,6 +301,7 @@ Rules:
 - Handle Hinglish/Bengali customer & udhaar patterns: "<Name> ke khate mein", "<Name> ka khata", "<Name> er khata te", "<Name> kaku", "<Name> dada", "baki te lekho", "taka baki". Auto-set paymentMode="udhaar".
 - If customer + amount + udhaar/khata/baki is spoken WITHOUT any grocery product, use intent="direct_udhaar" and set directAmount.
 - If the user asks which items are low in stock, running low, or on the restock list (e.g., "low stock", "kam stock", "कम स्टॉक", "कौन-कौन से खत्म", "কম স্টক"), use intent="low_stock_query".
+- For commands to add received quantity to current inventory (e.g. "restock 10 kg sugar", "add 5 packets Tata Salt", "sugar mein 15 kg stock add karo", "चीनी 10 किलो स्टॉक जोड़ो", "চিনি ১০ কেজি স্টক যোগ করো"), use intent="inventory_restock". Return the product, added quantity, and unit; do not assume a quantity if omitted. Use intent="restock" only for adding an item to a restock/order list.
 - If multiple catalog products match equally (e.g. just "tata" or "dal"), return ambiguousOptions with their productIds.
 
 Catalog: ${JSON.stringify(compactCatalog)}

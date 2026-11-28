@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { INITIAL_CUSTOMERS, INITIAL_PRODUCTS, INITIAL_TRANSACTIONS } from '../data/sampleData';
+import { calculateRestockedStock } from './inventory';
 import { parseVoiceCommand } from './voiceParser';
 
 // 1. Flagship billing + udhaar + restock note
@@ -304,6 +305,89 @@ assert.equal(r32.kind, 'bill');
 if (r32.kind === 'bill') {
   assert.equal(r32.items[0].quantity, 0.25);
 }
+
+// 35. Inventory stock additions in English, Hinglish, Hindi, and Bengali
+const stockAddEnglish = parseVoiceCommand(
+  'restock 10 kg sugar',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(stockAddEnglish.kind, 'inventory_restock');
+if (stockAddEnglish.kind === 'inventory_restock') {
+  assert.equal(stockAddEnglish.matchedProduct?.id, 'p1');
+  assert.equal(stockAddEnglish.quantity, 10);
+  assert.equal(stockAddEnglish.unit, 'kg');
+}
+
+const stockAddHinglish = parseVoiceCommand(
+  'sugar mein 15 kg stock add karo',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(stockAddHinglish.kind, 'inventory_restock');
+if (stockAddHinglish.kind === 'inventory_restock') {
+  assert.equal(stockAddHinglish.matchedProduct?.id, 'p1');
+  assert.equal(stockAddHinglish.quantity, 15);
+}
+
+const stockAddHindi = parseVoiceCommand(
+  'चीनी 10 किलो स्टॉक जोड़ो',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(stockAddHindi.kind, 'inventory_restock');
+if (stockAddHindi.kind === 'inventory_restock') {
+  assert.equal(stockAddHindi.matchedProduct?.id, 'p1');
+  assert.equal(stockAddHindi.quantity, 10);
+}
+
+const stockAddBengali = parseVoiceCommand(
+  'চিনি ১০ কেজি স্টক যোগ করো',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(stockAddBengali.kind, 'inventory_restock');
+if (stockAddBengali.kind === 'inventory_restock') {
+  assert.equal(stockAddBengali.matchedProduct?.id, 'p1');
+  assert.equal(stockAddBengali.quantity, 10);
+}
+
+const stockAddPackets = parseVoiceCommand(
+  'add 5 packets Tata Salt',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(stockAddPackets.kind, 'inventory_restock');
+if (stockAddPackets.kind === 'inventory_restock') {
+  assert.equal(stockAddPackets.matchedProduct?.id, 'p4');
+  assert.equal(stockAddPackets.quantity, 5);
+  assert.equal(stockAddPackets.unit, 'packet');
+}
+
+const stockAddMissingQuantity = parseVoiceCommand(
+  'restock sugar',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(stockAddMissingQuantity.kind, 'inventory_restock');
+if (stockAddMissingQuantity.kind === 'inventory_restock') {
+  assert.equal(stockAddMissingQuantity.matchedProduct?.id, 'p1');
+  assert.equal(stockAddMissingQuantity.quantity, null);
+}
+
+const ambiguousStockAdd = parseVoiceCommand(
+  'restock 2 kg tata',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(ambiguousStockAdd.kind, 'inventory_restock');
+if (ambiguousStockAdd.kind === 'inventory_restock') {
+  assert.equal(ambiguousStockAdd.ambiguousMatches?.length, 2);
+}
+
+// 36. Restocking adds to the prior stock rather than replacing it.
+assert.equal(calculateRestockedStock(24, 10), 34);
+assert.equal(calculateRestockedStock(3.5, 0.25), 3.75);
 
 // 32. Split / mixed payment: "Ramesh uncle 2 kg sugar, 50 cash diya, baaki udhaar"
 const r33 = parseVoiceCommand(

@@ -99,6 +99,23 @@ export type ActiveVoiceCard =
       spokenReply: string;
     }
   | {
+      kind: 'inventory_restock_draft';
+      productName: string;
+      matchedProduct?: Product;
+      ambiguousMatches?: Product[];
+      quantity: number | null;
+      unit: UnitType;
+      spokenReply: string;
+    }
+  | {
+      kind: 'inventory_restock_applied';
+      product: Product;
+      previousStock: number;
+      addedQuantity: number;
+      newTotalStock: number;
+      spokenReply: string;
+    }
+  | {
       kind: 'unknown';
       rawText: string;
       hint: string;
@@ -124,6 +141,8 @@ interface VoiceResponseCardProps {
   onConfirmDirectUdhaar: (customerName: string, amount: number, note: string, customerId?: string) => void;
   onForceUseTranscript: (rawText: string) => void;
   onConfirmRestock: (productName: string, quantity: number, unit: UnitType, productId?: string) => void;
+  onConfirmInventoryRestock: (product: Product, quantity: number) => void;
+  onSelectInventoryRestockProduct: (product: Product) => void;
   onSelectStockProduct: (product: Product) => void;
   onOpenWhatsApp: (tx: Transaction) => void;
   onOpenUpi: (amount: number, customerName: string, receiptNumber: string, tx?: Transaction) => void;
@@ -143,6 +162,8 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
   onConfirmDirectUdhaar,
   onForceUseTranscript,
   onConfirmRestock,
+  onConfirmInventoryRestock,
+  onSelectInventoryRestockProduct,
   onSelectStockProduct,
   onOpenWhatsApp,
   onOpenUpi,
@@ -1126,6 +1147,83 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
                 </button>
               </>
             )}
+          </div>
+        )}
+
+        {card.kind === 'inventory_restock_draft' && (
+          <div className="space-y-3">
+            {card.ambiguousMatches && card.ambiguousMatches.length > 1 ? (
+              <div className="space-y-2">
+                <p className="text-sm font-bold text-amber-900">{t.whichRestockItem}</p>
+                {card.ambiguousMatches.map((product) => (
+                  <button
+                    key={product.id}
+                    type="button"
+                    onClick={() => onSelectInventoryRestockProduct(product)}
+                    className="w-full flex items-center justify-between rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 font-bold text-[#1A241E]"
+                  >
+                    <span>{getLocalizedName(product, lang)}</span>
+                    <span>{product.stock} {getLocalizedUnit(product.unit, lang)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : !card.matchedProduct ? (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5">
+                <p className="text-sm font-bold text-amber-900">
+                  {t.couldNotFindStock} {card.productName}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-2xl bg-[#FAF8F4] border border-stone-200 p-3.5 space-y-2">
+                  <p className="text-lg font-extrabold text-[#1A241E]">
+                    {getLocalizedName(card.matchedProduct, lang)}
+                  </p>
+                  {card.quantity === null ? (
+                    <p className="text-sm font-semibold text-amber-900">{t.restockQuantityPrompt}</p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-stone-700">
+                        {t.previousStock}: {card.matchedProduct.stock} {getLocalizedUnit(card.matchedProduct.unit, lang)}
+                      </p>
+                      <p className="text-sm text-stone-700">
+                        {t.addedQuantity}: +{card.quantity} {getLocalizedUnit(card.matchedProduct.unit, lang)}
+                      </p>
+                      <p className="text-base font-extrabold text-[#14532D]">
+                        {t.newTotalStock}: {Number((card.matchedProduct.stock + card.quantity).toFixed(2))} {getLocalizedUnit(card.matchedProduct.unit, lang)}
+                      </p>
+                    </>
+                  )}
+                </div>
+                {card.quantity !== null && (
+                  <button
+                    type="button"
+                    onClick={() => onConfirmInventoryRestock(card.matchedProduct!, card.quantity!)}
+                    className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#14532D] py-3.5 text-base font-bold text-white active:scale-[0.98]"
+                  >
+                    <CheckCircle2 className="w-5 h-5" />
+                    {t.confirmInventoryRestock}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {card.kind === 'inventory_restock_applied' && (
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
+            <p className="text-lg font-extrabold text-[#14532D]">
+              {getLocalizedName(card.product, lang)}
+            </p>
+            <p className="text-sm text-stone-700">
+              {t.previousStock}: {card.previousStock} {getLocalizedUnit(card.product.unit, lang)}
+            </p>
+            <p className="text-sm text-stone-700">
+              {t.addedQuantity}: +{card.addedQuantity} {getLocalizedUnit(card.product.unit, lang)}
+            </p>
+            <p className="text-base font-extrabold text-[#14532D]">
+              {t.newTotalStock}: {card.newTotalStock} {getLocalizedUnit(card.product.unit, lang)}
+            </p>
           </div>
         )}
       </div>
