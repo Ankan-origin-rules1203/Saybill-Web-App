@@ -1,0 +1,1391 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BookOpenCheck,
+  LayoutDashboard,
+  Package,
+  Receipt,
+  Settings,
+  Store,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  AppLang,
+  AppTab,
+  BillItem,
+  Customer,
+  Product,
+  RestockItem,
+  SpeechLanguageMode,
+  SpeechRecognitionLocale,
+  Transaction,
+  UnitType,
+} from './types/saybill';
+import {
+  speechOutputService,
+  storageService,
+} from './services/integrations';
+import { parseVoiceCommand } from './services/voiceParser';
+import { SpokenReply, speechReplies } from './utils/speechReplies';
+import { NUMBER_WORDS, UNIT_SYNONYMS, normalizeMultilingualText } from './utils/multilingualDict';
+import {
+  TRANSLATIONS,
+  getLocalizedName,
+  getLocalizedUnit,
+  langToLocale,
+  localeToLang,
+} from './i18n/translations';
+import { VoiceCommandBar } from './components/VoiceCommandBar';
+import { ActiveVoiceCard, VoiceResponseCard } from './components/VoiceResponseCard';
+import { DashboardScreen } from './components/DashboardScreen';
+import { UdhaarScreen } from './components/UdhaarScreen';
+import { InventoryScreen } from './components/InventoryScreen';
+import { ReceiptsScreen } from './components/ReceiptsScreen';
+import { GeminiSettingsModal, UpiDemoModal, WhatsAppDemoModal } from './components/DemoModals';
+import { LanguageOnboardingModal } from './components/LanguageOnboardingModal';
+
+export function App() {
+  const initialData = useMemo(() => storageService.load(), []);
+  const savedAppLang = useMemo(() => storageService.getSavedAppLang(), []);
+
+  const [products, setProducts] = useState<Product[]>(initialData.products);
+  const [customers, setCustomers] = useState<Customer[]>(initialData.customers);
+  const [transactions, setTransactions] = useState<Transaction[]>(initialData.transactions);
+  const [restockList, setRestockList] = useState<RestockItem[]>(initialData.restockList);
+  const [languageMode, setLanguageMode] = useState<SpeechLanguageMode>(initialData.languageMode);
+  const [recognitionLocale, setRecognitionLocale] = useState<SpeechRecognitionLocale>(
+    savedAppLang ? langToLocale(savedAppLang) : initialData.recognitionLocale
+  );
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !savedAppLang);
+  const [audioEnabled, setAudioEnabled] = useState<boolean>(initialData.audioEnabled);
+
+  const activeLang: AppLang = localeToLang(recognitionLocale);
+  const t = TRANSLATIONS[activeLang];
+
+  const handleSelectAppLang = (lang: AppLang) => {
+    storageService.setSavedAppLang(lang);
+    setRecognitionLocale(langToLocale(lang));
+    setShowOnboarding(false);
+  };
+
+  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [activeCard, setActiveCard] = useState<ActiveVoiceCard | null>(null);
+  const [lastTranscript, setLastTranscript] = useState<string>('');
+  const [toast, setToast] = useState<string | null>(null);
+  const [isParsing, setIsParsing] = useState<boolean>(false);
+  const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() =>
+    Boolean(storageService.getGeminiApiKey())
+  );
+  const [lastAiError, setLastAiError] = useState<string | null>(null);
+  const [autoListenTrigger, setAutoListenTrigger] = useState<number>(0);
+
+  // Demo Modals state
+  const [waModalData, setWaModalData] = useState<{ tx: Transaction; customer?: Customer } | null>(
+    null
+  );
+  const [upiModalData, setUpiModalData] = useState<{
+    amount: number;
+    customerName: string;
+    receiptNumber: string;
+    tx?: Transaction;
+  } | null>(null);
+
+  // Persist state to localStorage on change
+  useEffect(() => {
+    storageService.save({
+      products,
+      customers,
+      transactions,
+      restockList,
+      languageMode,
+      recognitionLocale,
+      audioEnabled,
+    });
+  }, [products, customers, transactions, restockList, languageMode, recognitionLocale, audioEnabled]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  const speak = (
+    reply: SpokenReply | string,
+    autoListenAfter = false,
+    overrideLocale?: SpeechRecognitionLocale
+  ) => {
+    const text = typeof reply === 'string' ? reply : reply.text;
+    const fallbackText = typeof reply === 'string' ? undefined : reply.fallbackText;
+    speechOutputService.speak(
+      text,
+      overrideLocale ?? recognitionLocale,
+      audioEnabled,
+      autoListenAfter ? () => setAutoListenTrigger((n) => n + 1) : undefined,
+      fallbackText
+    );
+  };
+
+  const nextReceiptNumber = () => {
+    const maxNum = transactions.reduce((max, t) => {
+      const m = t.receiptNumber.match(/SB-(\d+)/);
+      return m ? Math.max(max, parseInt(m[1], 10)) : max;
+    }, 1008);
+    return `SB-${maxNum + 1}`;
+  };
+
+  // Compute conversational clarification hint for the sticky command bar
+  const clarificationHint = useMemo(() => {
+    if (!activeCard) return null;
+    if (
+      activeCard.kind === 'direct_udhaar_draft' ||
+      activeCard.kind === 'repayment_draft' ||
+      activeCard.kind === 'restock_draft'
+    ) {
+      return t.voiceBar.confirmHint;
+    }
+    if (activeCard.kind !== 'bill_draft') return null;
+    const ambig = activeCard.items.find((i) => i.ambiguousMatches && i.ambiguousMatches.length > 1);
+    if (ambig && ambig.ambiguousMatches) {
+      return t.voiceBar.sayOptionPrompt
+        .replace('{a}', getLocalizedName(ambig.ambiguousMatches[0], activeLang))
+        .replace('{b}', getLocalizedName(ambig.ambiguousMatches[1], activeLang));
+    }
+    const missingQty = activeCard.items.find((i) => i.missingField === 'quantity' && i.product);
+    if (missingQty && missingQty.product) {
+      return t.voiceBar.howManyPrompt
+        .replace('{unit}', getLocalizedUnit(missingQty.product.unit, activeLang))
+        .replace('{name}', getLocalizedName(missingQty.product, activeLang));
+    }
+    const unknownItem = activeCard.items.find((i) => i.missingField === 'product');
+    if (unknownItem) {
+      return t.voiceBar.sayPriceUnitPrompt.replace(
+        '{name}',
+        unknownItem.unrecognizedName || ''
+      );
+    }
+    return t.voiceBar.confirmHint;
+  }, [activeCard, t, activeLang]);
+
+  // Helper: speak & compute draft reply for a bill_draft card
+  const buildSpokenForBillDraft = (
+    draft: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>,
+    locale: SpeechRecognitionLocale
+  ): SpokenReply => {
+    const ambig = draft.items.find((i) => i.ambiguousMatches && i.ambiguousMatches.length > 1);
+    if (ambig && ambig.ambiguousMatches) {
+      return speechReplies.ambiguousProducts(ambig.ambiguousMatches, locale);
+    }
+    const unknown = draft.items.find((i) => i.missingField === 'product');
+    if (unknown) {
+      return speechReplies.unrecognizedProduct(unknown.unrecognizedName || 'this item', locale);
+    }
+    const missingQty = draft.items.find((i) => i.missingField === 'quantity' && i.product);
+    if (missingQty && missingQty.product) {
+      return speechReplies.missingQuantity(missingQty.product, locale);
+    }
+    const total = draft.items.reduce(
+      (s, i) => s + (i.product && i.quantity ? Math.round(i.quantity * i.product.price) : 0),
+      0
+    );
+    const matchedCust = customers.find(
+      (c) =>
+        c.id === draft.matchedCustomerId ||
+        c.name.toLowerCase() === draft.customerName.toLowerCase()
+    );
+    const displayCust = matchedCust
+      ? getLocalizedName(matchedCust, localeToLang(locale))
+      : draft.customerName;
+    return speechReplies.billDraft(displayCust, total, draft.paymentMode, locale);
+  };
+
+  // Try resolving an open confirmation ("confirm"/"haan"/"হ্যাঁ"/"cancel") or amount correction ("no 400")
+  const tryResolvePendingClarification = (
+    rawText: string,
+    activeLocale: SpeechRecognitionLocale
+  ): boolean => {
+    if (!activeCard) return false;
+
+    const trimmedLower = rawText.trim().toLowerCase().replace(/[?!.,।]/g, '');
+    const normalizedForReply = normalizeMultilingualText(rawText);
+
+    const isConfirmVoice =
+      /^(confirm|confirmed|yes|yeah|yep|ok|okay|save|done|haan|ha|han|ji|theek hai|thik hai|thik ache|karo|kar do|save kar do|karein|ho gaya|হ্যাঁ|হাঁ|ঠিক আছে|কনফার্ম|করে দাও|লিখে দাও|সেভ করো|সেভ|করো|हाँ|हां|ठीक है|कर दो|कन्फर्म|करो|सेव)$/i.test(
+        trimmedLower
+      );
+    const hasNegationOrCancel =
+      /(?:^|\s)(?:no|not|nope|cancel|nahi|na|naa|mat karo|band karo|বাদ দাও|না|ক্যানসেল|ভুল|नहीं|कैंसल|रद्द)(?=$|\s|[?!.,।])/i.test(
+        rawText.trim()
+      );
+    const isCancelVoice =
+      /^(cancel|no|not|nope|nahi|na|naa|mat karo|band karo|বাদ দাও|না|ক্যানসেল|ভুল|नहीं|कैंसल|रद्द)$/i.test(
+        trimmedLower
+      );
+
+    if (
+      activeCard.kind === 'bill_draft' ||
+      activeCard.kind === 'direct_udhaar_draft' ||
+      activeCard.kind === 'repayment_draft' ||
+      activeCard.kind === 'restock_draft'
+    ) {
+      // Check for amount correction like "no Rs 400", "नहीं 400", "না ৪০০" on repayment / direct_udhaar cards
+      if (
+        hasNegationOrCancel &&
+        (activeCard.kind === 'repayment_draft' || activeCard.kind === 'direct_udhaar_draft')
+      ) {
+        const numMatch = normalizedForReply.match(/\b(\d+(?:\.\d+)?)\b/);
+        if (numMatch) {
+          const newAmount = parseFloat(numMatch[1]);
+          if (newAmount > 0) {
+            const displayCust = activeCard.customer
+              ? getLocalizedName(activeCard.customer, localeToLang(activeLocale))
+              : activeCard.customerName;
+            if (activeCard.kind === 'repayment_draft') {
+              const reply = speechReplies.repaymentDraft(
+                displayCust,
+                newAmount,
+                activeCard.paymentMode,
+                activeLocale
+              );
+              setActiveCard({
+                ...activeCard,
+                amount: newAmount,
+                spokenReply: reply.text,
+              });
+              speak(reply, true, activeLocale);
+              return true;
+            }
+            const reply = speechReplies.directUdhaarDraft(
+              displayCust,
+              newAmount,
+              activeLocale
+            );
+            setActiveCard({
+              ...activeCard,
+              amount: newAmount,
+              spokenReply: reply.text,
+            });
+            speak(reply, true, activeLocale);
+            return true;
+          }
+        }
+      }
+
+      if (isCancelVoice) {
+        speechOutputService.stop();
+        setActiveCard(null);
+        showToast('Cancelled');
+        return true;
+      }
+
+      if (isConfirmVoice) {
+        if (activeCard.kind === 'direct_udhaar_draft' && activeCard.amount > 0) {
+          handleConfirmDirectUdhaar(
+            activeCard.customerName,
+            activeCard.amount,
+            activeCard.note,
+            activeCard.customer?.id,
+            'mic'
+          );
+          return true;
+        }
+        if (activeCard.kind === 'repayment_draft' && activeCard.amount > 0) {
+          handleLogRepayment(
+            activeCard.customer?.id,
+            activeCard.customerName,
+            activeCard.amount,
+            activeCard.paymentMode,
+            'mic'
+          );
+          return true;
+        }
+        if (
+          activeCard.kind === 'restock_draft' &&
+          !(activeCard.ambiguousMatches && activeCard.ambiguousMatches.length > 1)
+        ) {
+          handleConfirmRestock(
+            activeCard.productName,
+            activeCard.quantity,
+            activeCard.unit,
+            activeCard.matchedProduct?.id
+          );
+          return true;
+        }
+        if (activeCard.kind === 'bill_draft') {
+          const hasUnclear = activeCard.items.some(
+            (i) =>
+              i.missingField === 'quantity' ||
+              i.missingField === 'product' ||
+              (i.ambiguousMatches && i.ambiguousMatches.length > 1) ||
+              !i.product
+          );
+          if (!hasUnclear && activeCard.items.length > 0) {
+            handleConfirmBill(activeCard);
+            return true;
+          }
+        }
+      }
+    }
+
+    if (activeCard.kind !== 'bill_draft') return false;
+
+    const norm = normalizeMultilingualText(rawText);
+
+    // 1. Resolve ambiguous item ("1", "2", "first", "second", or product name)
+    const ambigIdx = activeCard.items.findIndex(
+      (i) => i.ambiguousMatches && i.ambiguousMatches.length > 1
+    );
+    if (ambigIdx !== -1) {
+      const ambigItem = activeCard.items[ambigIdx];
+      const opts = ambigItem.ambiguousMatches!;
+      let chosen: Product | undefined;
+
+      if (/^(1|ek|one|first|option 1)$/i.test(norm)) chosen = opts[0];
+      else if (/^(2|do|two|second|option 2)$/i.test(norm)) chosen = opts[1];
+      else {
+        chosen = opts.find((o) =>
+          norm.split(/\s+/).some((w) => w.length >= 3 && o.name.toLowerCase().includes(w))
+        );
+      }
+
+      if (chosen) {
+        const nextItems = activeCard.items.map((it, idx) =>
+          idx === ambigIdx
+            ? {
+                ...it,
+                product: chosen,
+                unit: chosen.unit,
+                ambiguousMatches: undefined,
+                missingField: it.quantity === null ? ('quantity' as const) : undefined,
+              }
+            : it
+        );
+        const updatedDraft = { ...activeCard, items: nextItems };
+        const reply = buildSpokenForBillDraft(updatedDraft, activeLocale);
+        updatedDraft.spokenReply = reply.text;
+        setActiveCard(updatedDraft);
+        speak(reply, true, activeLocale);
+        return true;
+      }
+    }
+
+    // 2. Resolve missing quantity ("2", "2 kg", "do kilo", "1 pao")
+    const missingQtyIdx = activeCard.items.findIndex(
+      (i) => i.missingField === 'quantity' && i.product
+    );
+    if (missingQtyIdx !== -1 && norm.split(/\s+/).length <= 4) {
+      let qty: number | null = null;
+      let multiplier = 1;
+      for (const tok of norm.split(/\s+/)) {
+        if (/^\d+(?:\.\d+)?$/.test(tok) && qty === null) qty = parseFloat(tok);
+        else if (NUMBER_WORDS[tok] !== undefined && qty === null) qty = NUMBER_WORDS[tok];
+        else if (UNIT_SYNONYMS[tok]) multiplier = UNIT_SYNONYMS[tok].multiplier;
+      }
+      if (qty !== null && qty > 0) {
+        const finalQty = Number((qty * multiplier).toFixed(3));
+        const nextItems = activeCard.items.map((it, idx) =>
+          idx === missingQtyIdx
+            ? { ...it, quantity: finalQty, missingField: undefined }
+            : it
+        );
+        const updatedDraft = { ...activeCard, items: nextItems };
+        const reply = buildSpokenForBillDraft(updatedDraft, activeLocale);
+        updatedDraft.spokenReply = reply.text;
+        setActiveCard(updatedDraft);
+        speak(reply, true, activeLocale);
+        return true;
+      }
+    }
+
+    // 3. Resolve unrecognized product price ("20 rupees per packet", "50 per kg")
+    const unknownIdx = activeCard.items.findIndex((i) => i.missingField === 'product');
+    if (unknownIdx !== -1) {
+      const priceMatch = norm.match(/\b(\d+(?:\.\d+)?)\b/);
+      const unitMatch = norm.match(/\b(kg|kilo|kilogram|litre|liter|l|packet|pkt|pack)\b/);
+      if (priceMatch && unitMatch) {
+        const priceVal = parseFloat(priceMatch[1]);
+        const unitVal: UnitType = UNIT_SYNONYMS[unitMatch[1]]?.unit ?? 'packet';
+        const target = activeCard.items[unknownIdx];
+        handleQuickAddProductToStore(
+          target.tempId,
+          target.unrecognizedName || 'New Item',
+          priceVal,
+          unitVal,
+          unitVal === 'kg'
+        );
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const handleCommandSubmit = async (
+    rawText: string,
+    source: 'mic' | 'wispr_or_text' | 'quick_sample',
+    confidence?: number,
+    ignoreNoise = false
+  ) => {
+    if (rawText.trim()) {
+      setLastTranscript(rawText.trim());
+    }
+
+    // Auto-detect Bengali or Devanagari script and sync active voice locale
+    let effectiveLocale: SpeechRecognitionLocale = recognitionLocale;
+    if (/[\u0980-\u09FF]/.test(rawText)) {
+      effectiveLocale = 'bn-IN';
+      if (recognitionLocale !== 'bn-IN') setRecognitionLocale('bn-IN');
+    } else if (/[\u0900-\u097F]/.test(rawText)) {
+      effectiveLocale = 'hi-IN';
+      if (recognitionLocale !== 'hi-IN') setRecognitionLocale('hi-IN');
+    }
+
+    // Try resolving a pending confirmation or clarification answer first
+    if (tryResolvePendingClarification(rawText, effectiveLocale)) {
+      return;
+    }
+
+    setIsParsing(true);
+    let parsed;
+    try {
+      const hybrid = await parseVoiceCommand(rawText, products, customers, {
+        confidence,
+        ignoreNoise,
+      });
+      parsed = hybrid.result;
+      if (hybrid.error) {
+        setLastAiError(hybrid.error);
+        showToast(hybrid.error);
+      } else if (hybrid.engine === 'gemini-flash') {
+        setLastAiError(null);
+      }
+    } finally {
+      setIsParsing(false);
+    }
+
+    switch (parsed.kind) {
+      case 'low_confidence_noise': {
+        const reply = speechReplies.shopNoise(effectiveLocale);
+        setActiveCard({ kind: 'noise', rawText, spokenReply: reply.text });
+        speak(reply, true, effectiveLocale);
+        break;
+      }
+
+      case 'bill': {
+        const draft: Extract<ActiveVoiceCard, { kind: 'bill_draft' }> = {
+          kind: 'bill_draft',
+          rawText: parsed.rawText,
+          customerName: parsed.customerName,
+          matchedCustomerId: parsed.matchedCustomerId,
+          isNewCustomer: parsed.isNewCustomer,
+          paymentMode: parsed.paymentMode,
+          items: parsed.items,
+          restockMentions: parsed.restockMentions,
+          spokenReply: '',
+          inputSource: source,
+        };
+        const reply = buildSpokenForBillDraft(draft, effectiveLocale);
+        draft.spokenReply = reply.text;
+        setActiveCard(draft);
+        speak(reply, true, effectiveLocale);
+        break;
+      }
+
+      case 'udhaar_query': {
+        const displayCust = parsed.matchedCustomer
+          ? getLocalizedName(parsed.matchedCustomer, localeToLang(effectiveLocale))
+          : parsed.customerName;
+        const reply = speechReplies.udhaarQuery(
+          displayCust,
+          parsed.matchedCustomer?.udhaarBalance ?? 0,
+          Boolean(parsed.matchedCustomer),
+          effectiveLocale
+        );
+        setActiveCard({
+          kind: 'udhaar_query',
+          customerName: parsed.customerName,
+          customer: parsed.matchedCustomer,
+          spokenReply: reply.text,
+        });
+        speak(reply, false, effectiveLocale);
+        break;
+      }
+
+      case 'repayment': {
+        const amount = parsed.amount ?? 0;
+        const cName = parsed.matchedCustomer?.name ?? parsed.customerName;
+        const displayCust = parsed.matchedCustomer
+          ? getLocalizedName(parsed.matchedCustomer, localeToLang(effectiveLocale))
+          : cName;
+        const reply = speechReplies.repaymentDraft(displayCust, amount, parsed.paymentMode, effectiveLocale);
+        setActiveCard({
+          kind: 'repayment_draft',
+          customerName: cName,
+          customer: parsed.matchedCustomer,
+          amount,
+          paymentMode: parsed.paymentMode,
+          spokenReply: reply.text,
+          inputSource: source,
+        });
+        speak(reply, true, effectiveLocale);
+        break;
+      }
+
+      case 'direct_udhaar': {
+        const cName = parsed.matchedCustomer?.name ?? parsed.customerName;
+        const displayCust = parsed.matchedCustomer
+          ? getLocalizedName(parsed.matchedCustomer, localeToLang(effectiveLocale))
+          : cName;
+        const reply = speechReplies.directUdhaarDraft(displayCust, parsed.amount, effectiveLocale);
+        setActiveCard({
+          kind: 'direct_udhaar_draft',
+          rawText: parsed.rawText,
+          customerName: cName,
+          customer: parsed.matchedCustomer,
+          isNewCustomer: parsed.isNewCustomer,
+          amount: parsed.amount,
+          note: parsed.note,
+          spokenReply: reply.text,
+          inputSource: source,
+        });
+        speak(reply, true, effectiveLocale);
+        break;
+      }
+
+      case 'low_stock_query': {
+        const lowStockProducts = products.filter((p) => p.stock <= p.lowStockThreshold);
+        const reply = speechReplies.lowStockList(lowStockProducts, effectiveLocale);
+        setActiveCard({
+          kind: 'low_stock_query',
+          products: lowStockProducts,
+          spokenReply: reply.text,
+        });
+        speak(reply, false, effectiveLocale);
+        break;
+      }
+
+      case 'stock_query': {
+        let reply: SpokenReply = {
+          text: `Could not find ${parsed.queryTerm} in store inventory.`,
+          fallbackText: `Could not find ${parsed.queryTerm} in store inventory.`,
+        };
+        if (parsed.matchedProduct) {
+          reply = speechReplies.stockQuery(parsed.matchedProduct, effectiveLocale);
+        } else if (parsed.ambiguousMatches && parsed.ambiguousMatches.length > 1) {
+          reply = speechReplies.ambiguousProducts(parsed.ambiguousMatches, effectiveLocale);
+        }
+        setActiveCard({
+          kind: 'stock_query',
+          queryTerm: parsed.queryTerm,
+          product: parsed.matchedProduct,
+          ambiguousMatches: parsed.ambiguousMatches,
+          spokenReply: reply.text,
+        });
+        speak(reply, false, effectiveLocale);
+        break;
+      }
+
+      case 'restock_add': {
+        const qty = parsed.quantity ?? 5;
+        const reply =
+          parsed.ambiguousMatches && parsed.ambiguousMatches.length > 1
+            ? speechReplies.ambiguousProducts(parsed.ambiguousMatches, effectiveLocale)
+            : speechReplies.restockDraft(qty, parsed.unit, parsed.productName, effectiveLocale);
+        setActiveCard({
+          kind: 'restock_draft',
+          productName: parsed.productName,
+          matchedProduct: parsed.matchedProduct,
+          ambiguousMatches: parsed.ambiguousMatches,
+          quantity: qty,
+          unit: parsed.unit,
+          spokenReply: reply.text,
+        });
+        speak(reply, true, effectiveLocale);
+        break;
+      }
+
+      case 'unknown': {
+        const reply = `Sorry, I didn't catch that. ${parsed.hint}`;
+        setActiveCard({
+          kind: 'unknown',
+          rawText: parsed.rawText,
+          hint: parsed.hint,
+          spokenReply: reply,
+        });
+        speak(reply, false, effectiveLocale);
+        break;
+      }
+    }
+  };
+
+  const handleUpdateDraftBill = (updated: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>) => {
+    const reply = buildSpokenForBillDraft(updated, recognitionLocale);
+    setActiveCard({ ...updated, spokenReply: reply.text });
+  };
+
+  const handleQuickAddProductToStore = (
+    tempItemId: string,
+    name: string,
+    price: number,
+    unit: UnitType,
+    isLoose: boolean
+  ) => {
+    const newProduct: Product = {
+      id: `p-${Date.now()}`,
+      name,
+      hindiName: name,
+      category: isLoose ? 'Loose Staples' : 'Biscuits & Snacks',
+      unit,
+      price,
+      stock: 20,
+      lowStockThreshold: 5,
+      isLoose,
+      aliases: [name.toLowerCase()],
+    };
+    setProducts((prev) => [...prev, newProduct]);
+    showToast(`Added ${name} (₹${price}/${unit}) to store`);
+
+    if (activeCard && activeCard.kind === 'bill_draft') {
+      const nextItems = activeCard.items.map((it) =>
+        it.tempId === tempItemId
+          ? {
+              ...it,
+              product: newProduct,
+              unit: newProduct.unit,
+              missingField: it.quantity === null ? ('quantity' as const) : undefined,
+              unrecognizedName: undefined,
+            }
+          : it
+      );
+      const updatedDraft = { ...activeCard, items: nextItems };
+      const reply = buildSpokenForBillDraft(updatedDraft, recognitionLocale);
+      updatedDraft.spokenReply = reply.text;
+      setActiveCard(updatedDraft);
+      speak(reply, true);
+    }
+  };
+
+  const upsertRestockItem = (
+    productName: string,
+    quantityToOrder: number,
+    unit: UnitType,
+    reason: RestockItem['reason'],
+    productId?: string
+  ) => {
+    setRestockList((prev) => {
+      const existing = prev.find(
+        (r) =>
+          !r.ordered &&
+          ((productId && r.productId === productId) ||
+            r.productName.toLowerCase() === productName.toLowerCase())
+      );
+      if (existing) {
+        return prev.map((r) =>
+          r.id === existing.id
+            ? { ...r, quantityToOrder: r.quantityToOrder + quantityToOrder, reason }
+            : r
+        );
+      }
+      return [
+        {
+          id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          productId,
+          productName,
+          quantityToOrder,
+          unit,
+          reason,
+          addedAt: new Date().toISOString(),
+          ordered: false,
+        },
+        ...prev,
+      ];
+    });
+  };
+
+  const handleConfirmBill = (draft: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>) => {
+    const billItems: BillItem[] = draft.items
+      .filter((i) => i.product && i.quantity !== null)
+      .map((i) => ({
+        productId: i.product!.id,
+        productName: i.product!.name,
+        hindiName: i.product!.hindiName,
+        quantity: i.quantity!,
+        displayQuantity: i.displayQuantity,
+        unit: i.product!.unit,
+        unitPrice: i.product!.price,
+        lineTotal: Math.round(i.quantity! * i.product!.price),
+      }));
+
+    const totalAmount = billItems.reduce((sum, i) => sum + i.lineTotal, 0);
+
+    // 1. Update or auto-create customer profile
+    let targetCustomer = customers.find(
+      (c) =>
+        c.id === draft.matchedCustomerId ||
+        c.name.toLowerCase() === draft.customerName.toLowerCase()
+    );
+    let previousUdhaar: number | undefined;
+    let updatedUdhaar: number | undefined;
+
+    if (draft.customerName !== 'Walk-in Customer') {
+      if (!targetCustomer) {
+        const created: Customer = {
+          id: `c-${Date.now()}`,
+          name: draft.customerName,
+          phone: 'Added via Voice',
+          udhaarBalance: draft.paymentMode === 'udhaar' ? totalAmount : 0,
+          lastActivityAt: new Date().toISOString(),
+        };
+        previousUdhaar = 0;
+        updatedUdhaar = created.udhaarBalance;
+        targetCustomer = created;
+        setCustomers((prev) => [created, ...prev]);
+      } else {
+        previousUdhaar = targetCustomer.udhaarBalance;
+        updatedUdhaar =
+          draft.paymentMode === 'udhaar'
+            ? targetCustomer.udhaarBalance + totalAmount
+            : targetCustomer.udhaarBalance;
+        const targetId = targetCustomer.id;
+        setCustomers((prev) =>
+          prev.map((c) =>
+            c.id === targetId
+              ? {
+                  ...c,
+                  udhaarBalance: updatedUdhaar!,
+                  lastActivityAt: new Date().toISOString(),
+                }
+              : c
+          )
+        );
+      }
+    }
+
+    // 2. Deduct stock & auto-add low-stock alerts
+    const updatedProducts = products.map((p) => {
+      const soldQty = billItems
+        .filter((b) => b.productId === p.id)
+        .reduce((s, b) => s + b.quantity, 0);
+      if (soldQty === 0) return p;
+      const nextStock = Math.max(0, Number((p.stock - soldQty).toFixed(2)));
+      return { ...p, stock: nextStock };
+    });
+    setProducts(updatedProducts);
+
+    // Auto restock check for newly low-stock products
+    updatedProducts.forEach((p) => {
+      if (p.stock <= p.lowStockThreshold) {
+        const alreadyListed = restockList.some((r) => !r.ordered && r.productId === p.id);
+        if (!alreadyListed) {
+          upsertRestockItem(
+            p.name,
+            Math.max(5, p.lowStockThreshold * 2),
+            p.unit,
+            'low_stock',
+            p.id
+          );
+        }
+      }
+    });
+
+    // 3. Add explicit voice restock mentions (e.g., "note mustard oil is running low")
+    draft.restockMentions.forEach((mention) => {
+      const matched = updatedProducts.find(
+        (p) => p.name.toLowerCase() === mention.toLowerCase()
+      );
+      upsertRestockItem(
+        matched ? matched.name : mention,
+        matched ? Math.max(5, matched.lowStockThreshold * 2) : 5,
+        matched ? matched.unit : 'litre',
+        'voice_note',
+        matched?.id
+      );
+    });
+
+    // 4. Create saved transaction receipt
+    const tx: Transaction = {
+      id: `t-${Date.now()}`,
+      receiptNumber: nextReceiptNumber(),
+      type: 'sale',
+      customerId: targetCustomer?.id,
+      customerName: targetCustomer?.name ?? draft.customerName,
+      paymentMode: draft.paymentMode,
+      items: billItems,
+      totalAmount,
+      previousUdhaar,
+      updatedUdhaar: draft.paymentMode === 'udhaar' ? updatedUdhaar : undefined,
+      restockNotes: draft.restockMentions,
+      createdAt: new Date().toISOString(),
+      inputSource: draft.inputSource,
+      rawUtterance: draft.rawText,
+    };
+
+    setTransactions((prev) => [tx, ...prev]);
+    const displayCust = targetCustomer
+      ? getLocalizedName(targetCustomer, activeLang)
+      : tx.customerName;
+    const confirmedReply = speechReplies.billConfirmed(
+      displayCust,
+      tx.totalAmount,
+      tx.paymentMode,
+      recognitionLocale
+    );
+    setActiveCard({
+      kind: 'bill_saved',
+      transaction: tx,
+      spokenReply: confirmedReply.text,
+    });
+    speak(confirmedReply);
+    showToast(`Saved ${tx.receiptNumber} (₹${tx.totalAmount})`);
+  };
+
+  const handleLogRepayment = (
+    customerId: string | undefined,
+    customerName: string,
+    amount: number,
+    mode: 'cash' | 'upi',
+    inputSource: Transaction['inputSource'] = 'manual'
+  ) => {
+    let target = customers.find(
+      (c) =>
+        (customerId && c.id === customerId) ||
+        c.name.toLowerCase() === customerName.toLowerCase()
+    );
+
+    if (!target) {
+      showToast(`No customer "${customerName}" found`);
+      return;
+    }
+
+    const prevBal = target.udhaarBalance;
+    const nextBal = Math.max(0, prevBal - amount);
+
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.id === target!.id
+          ? { ...c, udhaarBalance: nextBal, lastActivityAt: new Date().toISOString() }
+          : c
+      )
+    );
+
+    const tx: Transaction = {
+      id: `t-${Date.now()}`,
+      receiptNumber: nextReceiptNumber(),
+      type: 'repayment',
+      customerId: target.id,
+      customerName: target.name,
+      paymentMode: mode,
+      items: [],
+      totalAmount: amount,
+      previousUdhaar: prevBal,
+      updatedUdhaar: nextBal,
+      createdAt: new Date().toISOString(),
+      inputSource,
+    };
+
+    setTransactions((prev) => [tx, ...prev]);
+    const reply = speechReplies.repaymentConfirmed(
+      getLocalizedName(target, activeLang),
+      amount,
+      nextBal,
+      recognitionLocale
+    );
+    speak(reply);
+    setActiveCard({
+      kind: 'bill_saved',
+      transaction: tx,
+      spokenReply: reply.text,
+    });
+    showToast(`Logged ₹${amount} repayment for ${target.name}`);
+  };
+
+  const handleConfirmDirectUdhaar = (
+    customerName: string,
+    amount: number,
+    note: string,
+    customerId?: string,
+    inputSource: Transaction['inputSource'] = 'mic'
+  ) => {
+    let target = customers.find(
+      (c) =>
+        (customerId && c.id === customerId) ||
+        c.name.toLowerCase() === customerName.toLowerCase()
+    );
+
+    let prevBal = 0;
+    let nextBal = amount;
+
+    if (!target) {
+      target = {
+        id: `c-${Date.now()}`,
+        name: customerName,
+        phone: 'Added via Voice',
+        udhaarBalance: amount,
+        lastActivityAt: new Date().toISOString(),
+      };
+      setCustomers((prev) => [target!, ...prev]);
+    } else {
+      prevBal = target.udhaarBalance;
+      nextBal = prevBal + amount;
+      const tId = target.id;
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === tId
+            ? { ...c, udhaarBalance: nextBal, lastActivityAt: new Date().toISOString() }
+            : c
+        )
+      );
+    }
+
+    const tx: Transaction = {
+      id: `t-${Date.now()}`,
+      receiptNumber: nextReceiptNumber(),
+      type: 'sale',
+      customerId: target.id,
+      customerName: target.name,
+      paymentMode: 'udhaar',
+      items: [
+        {
+          productId: 'direct-udhaar',
+          productName: note || 'Direct Udhaar Entry',
+          hindiName: 'Sidha Udhaar Khata',
+          quantity: 1,
+          unit: 'packet',
+          unitPrice: amount,
+          lineTotal: amount,
+        },
+      ],
+      totalAmount: amount,
+      previousUdhaar: prevBal,
+      updatedUdhaar: nextBal,
+      createdAt: new Date().toISOString(),
+      inputSource,
+    };
+
+    setTransactions((prev) => [tx, ...prev]);
+    const reply = speechReplies.directUdhaarConfirmed(
+      getLocalizedName(target, activeLang),
+      amount,
+      nextBal,
+      recognitionLocale
+    );
+    speak(reply);
+    setActiveCard({
+      kind: 'bill_saved',
+      transaction: tx,
+      spokenReply: reply.text,
+    });
+    showToast(`Added ₹${amount} udhaar to ${target.name}`);
+  };
+
+  const handleConfirmRestock = (
+    productName: string,
+    quantity: number,
+    unit: UnitType,
+    productId?: string
+  ) => {
+    upsertRestockItem(productName, quantity, unit, 'voice_note', productId);
+    const reply = speechReplies.restockAdded(quantity, unit, productName, recognitionLocale);
+    speak(reply);
+    setActiveCard(null);
+    showToast(`Added ${quantity} ${unit} ${productName} to Restock List`);
+  };
+
+  const handleResetDemo = () => {
+    const fresh = storageService.reset();
+    storageService.clearSavedAppLang();
+    setProducts(fresh.products);
+    setCustomers(fresh.customers);
+    setTransactions(fresh.transactions);
+    setRestockList(fresh.restockList);
+    setLanguageMode(fresh.languageMode);
+    setRecognitionLocale(fresh.recognitionLocale);
+    setActiveCard(null);
+    setLastTranscript('');
+    setShowOnboarding(true);
+    showToast('Reset to initial Kirana demo data');
+  };
+
+  const pendingRestockCount = restockList.filter((r) => !r.ordered).length;
+
+  return (
+    <div className="min-h-[100dvh] bg-[#ECE6DA] flex items-center justify-center md:py-4">
+      {/* Mobile-first Kirana App Shell locked to viewport height */}
+      <div className="relative flex flex-col w-full max-w-[480px] h-[100dvh] md:h-[92vh] bg-[#F6F2EA] shadow-2xl border-x md:border border-[#DFD7C8] md:rounded-3xl overflow-hidden">
+        {/* Top App Bar */}
+        <header className="shrink-0 z-30 bg-[#F6F2EA]/95 backdrop-blur-md border-b border-[#E6DFD1] px-4 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#14532D] text-white shadow-sm">
+              <Store className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg font-extrabold tracking-tight text-[#14532D] leading-none">
+                SayBill
+              </h1>
+              <p className="text-xs font-semibold text-stone-500 truncate mt-0.5">
+                {t.header.storeTagline}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Mute/Unmute Audio Feedback */}
+            <button
+              type="button"
+              onClick={() => {
+                if (audioEnabled) speechOutputService.stop();
+                setAudioEnabled((a) => !a);
+              }}
+              aria-label={audioEnabled ? 'Mute voice replies' : 'Enable voice replies'}
+              className={`rounded-xl border p-2 ${
+                audioEnabled
+                  ? 'border-[#CFE0D2] bg-white text-[#14532D]'
+                  : 'border-stone-300 bg-stone-100 text-stone-400'
+              }`}
+            >
+              {audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+
+            {/* Compact AI Status Dot */}
+            <span
+              title={
+                hasGeminiKey
+                  ? 'AI Parser: Connected (Gemini 2.5 Flash)'
+                  : 'AI Parser: Offline (Local Fallback)'
+              }
+              className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold ${
+                hasGeminiKey
+                  ? 'border-[#15803D] bg-emerald-50 text-[#14532D]'
+                  : 'border-stone-200 bg-white text-stone-600'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  hasGeminiKey ? 'bg-emerald-600' : 'bg-stone-400'
+                }`}
+              />
+              <span>{hasGeminiKey ? t.header.aiConnected : t.header.localMode}</span>
+            </span>
+
+            {/* Single Settings Button showing active language */}
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              aria-label="Settings & Language"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#CFE0D2] bg-white px-2.5 py-1.5 text-xs font-extrabold text-[#14532D] hover:bg-emerald-50 active:scale-95"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>
+                {activeLang === 'hi' ? 'हिन्दी' : activeLang === 'bn' ? 'বাংলা' : 'EN'}
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* Toast Notification */}
+        {toast && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 max-w-[90%] rounded-2xl bg-[#14532D] px-4 py-2 text-center text-xs font-bold text-white shadow-lg">
+            {toast}
+          </div>
+        )}
+
+        {/* Middle Scrollable Screen Area + Overlay Bottom Sheet */}
+        <div className="relative flex-1 flex flex-col overflow-hidden">
+          <main className="flex-1 overflow-y-auto px-3.5 py-3.5">
+          {activeTab === 'dashboard' && (
+            <DashboardScreen
+              lang={activeLang}
+              products={products}
+              customers={customers}
+              transactions={transactions}
+              restockList={restockList}
+              onNavigateTab={setActiveTab}
+              onRunSampleCommand={(text) => handleCommandSubmit(text, 'quick_sample', 0.95)}
+              onInspectTransaction={(tx) =>
+                setActiveCard({
+                  kind: 'bill_saved',
+                  transaction: tx,
+                  spokenReply: `Receipt ${tx.receiptNumber} for ${tx.customerName} — ₹${tx.totalAmount}`,
+                })
+              }
+            />
+          )}
+
+          {activeTab === 'udhaar' && (
+            <UdhaarScreen
+              lang={activeLang}
+              customers={customers}
+              transactions={transactions}
+              onLogRepayment={(custId, amt, mode) => {
+                const c = customers.find((x) => x.id === custId);
+                handleLogRepayment(custId, c?.name ?? 'Customer', amt, mode, 'manual');
+              }}
+              onAddCustomer={(name, phone) => {
+                const newC: Customer = {
+                  id: `c-${Date.now()}`,
+                  name,
+                  phone,
+                  udhaarBalance: 0,
+                  lastActivityAt: new Date().toISOString(),
+                };
+                setCustomers((prev) => [newC, ...prev]);
+                showToast(`Created Udhaar account for ${name}`);
+              }}
+              onOpenWhatsApp={(tx, customer) => setWaModalData({ tx, customer })}
+            />
+          )}
+
+          {activeTab === 'inventory' && (
+            <InventoryScreen
+              lang={activeLang}
+              products={products}
+              restockList={restockList}
+              onAddProduct={(prod) => {
+                setProducts((prev) => [{ ...prod, id: `p-${Date.now()}` }, ...prev]);
+                showToast(`Added ${prod.name} to store`);
+              }}
+              onUpdateProduct={(updated) => {
+                setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                showToast(`Updated ${updated.name}`);
+              }}
+              onAdjustStock={(productId, delta) => {
+                setProducts((prev) =>
+                  prev.map((p) =>
+                    p.id === productId
+                      ? { ...p, stock: Math.max(0, Number((p.stock + delta).toFixed(2))) }
+                      : p
+                  )
+                );
+              }}
+              onAddToRestock={(name, qty, unit, prodId) => {
+                upsertRestockItem(name, qty, unit, 'manual', prodId);
+                showToast(`Added ${name} to Restock List`);
+              }}
+              onMarkRestocked={(restockId) => {
+                const target = restockList.find((r) => r.id === restockId);
+                if (target?.productId) {
+                  setProducts((prev) =>
+                    prev.map((p) =>
+                      p.id === target.productId
+                        ? { ...p, stock: Number((p.stock + target.quantityToOrder).toFixed(2)) }
+                        : p
+                    )
+                  );
+                }
+                setRestockList((prev) =>
+                  prev.map((r) => (r.id === restockId ? { ...r, ordered: true } : r))
+                );
+                showToast('Stock replenished & restock entry cleared');
+              }}
+              onRemoveRestock={(restockId) => {
+                setRestockList((prev) => prev.filter((r) => r.id !== restockId));
+              }}
+            />
+          )}
+
+          {activeTab === 'receipts' && (
+            <ReceiptsScreen
+              lang={activeLang}
+              products={products}
+              transactions={transactions}
+              customers={customers}
+              onOpenWhatsApp={(tx, customer) => setWaModalData({ tx, customer })}
+              onOpenUpi={(tx) =>
+                setUpiModalData({
+                  amount: tx.totalAmount,
+                  customerName: tx.customerName,
+                  receiptNumber: tx.receiptNumber,
+                  tx,
+                })
+              }
+            />
+          )}
+          </main>
+
+          {/* Overlay Bottom Sheet for Voice Confirmation / Clarification Cards */}
+          {activeCard && (
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  speechOutputService.stop();
+                  setActiveCard(null);
+                }
+              }}
+              className="absolute inset-0 z-30 bg-black/35 backdrop-blur-[1px] flex flex-col justify-end p-2.5"
+            >
+              <VoiceResponseCard
+                key={
+                  activeCard.kind === 'direct_udhaar_draft'
+                    ? `du-${activeCard.rawText}`
+                    : activeCard.kind
+                }
+                lang={activeLang}
+                card={activeCard}
+                customers={customers}
+                onClose={() => {
+                  speechOutputService.stop();
+                  setActiveCard(null);
+                }}
+                onReplayAudio={(text) => speak(text)}
+                onUpdateDraftBill={handleUpdateDraftBill}
+                onConfirmBill={handleConfirmBill}
+                onQuickAddProduct={handleQuickAddProductToStore}
+                onConfirmRepayment={(cName, amt, mode, cId) =>
+                  handleLogRepayment(cId, cName, amt, mode, 'mic')
+                }
+                onConfirmDirectUdhaar={(cName, amt, note, cId) =>
+                  handleConfirmDirectUdhaar(cName, amt, note, cId, 'mic')
+                }
+                onForceUseTranscript={(raw) => handleCommandSubmit(raw, 'mic', 1, true)}
+                onConfirmRestock={handleConfirmRestock}
+                onSelectStockProduct={(prod) => {
+                  const reply = speechReplies.stockQuery(prod, recognitionLocale);
+                  setActiveCard({
+                    kind: 'stock_query',
+                    queryTerm: prod.name,
+                    product: prod,
+                    spokenReply: reply.text,
+                  });
+                  speak(reply);
+                }}
+                onOpenWhatsApp={(tx) => {
+                  const cust = customers.find(
+                    (c) =>
+                      c.id === tx.customerId ||
+                      c.name.toLowerCase() === tx.customerName.toLowerCase()
+                  );
+                  setWaModalData({ tx, customer: cust });
+                }}
+                onOpenUpi={(amount, customerName, receiptNumber, tx) =>
+                  setUpiModalData({ amount, customerName, receiptNumber, tx })
+                }
+                onTriggerRepaymentFromQuery={(customer) => {
+                  const suggested = Math.min(customer.udhaarBalance, 300);
+                  const reply = `Enter repayment amount for ${customer.name}. Current udhaar is ₹${customer.udhaarBalance}.`;
+                  setActiveCard({
+                    kind: 'repayment_draft',
+                    customerName: customer.name,
+                    customer,
+                    amount: suggested,
+                    paymentMode: 'cash',
+                    spokenReply: reply,
+                    inputSource: 'manual' as unknown as 'mic',
+                  });
+                }}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Locked Sticky Bottom Dock: Mic Command Bar + 4 Bottom Tabs */}
+        <div className="shrink-0 z-40">
+          <VoiceCommandBar
+            lang={activeLang}
+            onSubmitCommand={handleCommandSubmit}
+            clarificationHint={clarificationHint}
+            lastSpokenTranscript={lastTranscript}
+            recognitionLocale={recognitionLocale}
+            isParsing={isParsing}
+            autoListenTrigger={autoListenTrigger}
+          />
+
+          {/* 4 Working Bottom Tabs */}
+          <nav
+            aria-label="Primary navigation"
+            className="grid grid-cols-4 bg-white border-t border-[#E6DFD1] px-1 py-1.5"
+          >
+            {(
+              [
+                { id: 'dashboard', label: t.tabs.dashboard, icon: LayoutDashboard },
+                { id: 'udhaar', label: t.tabs.udhaar, icon: BookOpenCheck },
+                {
+                  id: 'inventory',
+                  label: t.tabs.inventory,
+                  icon: Package,
+                  badge: pendingRestockCount,
+                },
+                { id: 'receipts', label: t.tabs.receipts, icon: Receipt },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 transition ${
+                    isActive
+                      ? 'text-[#14532D] bg-[#E8F3EB]'
+                      : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  <div className="relative">
+                    <Icon className="w-5 h-5" />
+                    {'badge' in tab && tab.badge > 0 && (
+                      <span className="absolute -top-1.5 -right-2.5 rounded-full bg-amber-500 px-1.5 text-[10px] font-extrabold text-white leading-4">
+                        {tab.badge}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-extrabold">{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Demo-only WhatsApp & UPI Modals */}
+        {waModalData && (
+          <WhatsAppDemoModal
+            lang={activeLang}
+            transaction={waModalData.tx}
+            customer={waModalData.customer}
+            onClose={() => setWaModalData(null)}
+          />
+        )}
+
+        {upiModalData && (
+          <UpiDemoModal
+            lang={activeLang}
+            amount={upiModalData.amount}
+            customerName={upiModalData.customerName}
+            receiptNumber={upiModalData.receiptNumber}
+            onClose={() => setUpiModalData(null)}
+            onMarkPaidDemo={
+              activeCard?.kind === 'bill_draft'
+                ? () => {
+                    handleConfirmBill({ ...activeCard, paymentMode: 'upi' });
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        {showSettingsModal && (
+          <GeminiSettingsModal
+            lang={activeLang}
+            onSelectLanguage={handleSelectAppLang}
+            onResetDemo={handleResetDemo}
+            onClose={() => setShowSettingsModal(false)}
+            lastError={lastAiError}
+            onSaved={(hasKey) => {
+              setHasGeminiKey(hasKey);
+              setLastAiError(null);
+              showToast(
+                hasKey
+                  ? 'Gemini 2.5 Flash AI parser connected'
+                  : 'Offline (Local Fallback) parser active'
+              );
+            }}
+          />
+        )}
+
+        {showOnboarding && (
+          <LanguageOnboardingModal onSelectLanguage={handleSelectAppLang} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default App;

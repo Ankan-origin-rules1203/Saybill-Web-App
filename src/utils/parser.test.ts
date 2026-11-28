@@ -1,0 +1,294 @@
+import assert from 'node:assert/strict';
+import { INITIAL_CUSTOMERS, INITIAL_PRODUCTS, INITIAL_TRANSACTIONS } from '../data/sampleData';
+import { parseVoiceCommand } from './voiceParser';
+
+// 1. Flagship billing + udhaar + restock note
+const r1 = parseVoiceCommand(
+  'Ramesh uncle, 2 kg sugar, 1 litre mustard oil and 2 packets Parle-G. Add it to udhaar, and note mustard oil is running low.',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r1.kind, 'bill');
+if (r1.kind === 'bill') {
+  assert.equal(r1.customerName, 'Ramesh Uncle');
+  assert.equal(r1.paymentMode, 'udhaar');
+  assert.equal(r1.items.length, 3);
+  assert.equal(r1.items[0].product?.id, 'p1');
+  assert.equal(r1.items[0].quantity, 2);
+  assert.equal(r1.items[1].product?.id, 'p2');
+  assert.equal(r1.items[1].quantity, 1);
+  assert.equal(r1.items[2].product?.id, 'p3');
+  assert.equal(r1.items[2].quantity, 2);
+  assert.ok(r1.restockMentions.includes('Mustard Oil (Sarson Tel)'));
+}
+
+// 2. Phonetic + Bengali/Hinglish normalization + pao unit
+const r2 = parseVoiceCommand(
+  'Sunita didi, 1 pao chini, 1 litre shorsher tel and 2 packets parleji',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r2.kind, 'bill');
+if (r2.kind === 'bill') {
+  assert.equal(r2.customerName, 'Sunita Didi');
+  assert.equal(r2.items[0].product?.id, 'p1');
+  assert.equal(r2.items[0].quantity, 0.25);
+  assert.equal(r2.items[1].product?.id, 'p2');
+  assert.equal(r2.items[2].product?.id, 'p3');
+}
+
+// 3. Udhaar query
+const r3 = parseVoiceCommand('Ramesh uncle ka baaki kitna hai?', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r3.kind, 'udhaar_query');
+if (r3.kind === 'udhaar_query') {
+  assert.equal(r3.matchedCustomer?.id, 'c1');
+}
+
+// 4. Repayment
+const r4 = parseVoiceCommand('Ramesh uncle paid 300 rupees cash', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r4.kind, 'repayment');
+if (r4.kind === 'repayment') {
+  assert.equal(r4.matchedCustomer?.id, 'c1');
+  assert.equal(r4.amount, 300);
+  assert.equal(r4.paymentMode, 'cash');
+}
+
+// 5. Stock query
+const r5 = parseVoiceCommand('Chini kitna bacha hai?', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r5.kind, 'stock_query');
+if (r5.kind === 'stock_query') {
+  assert.equal(r5.matchedProduct?.id, 'p1');
+}
+
+// 6. Restock add
+const r6 = parseVoiceCommand('Add 5 kg loose dal to restock', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r6.kind, 'restock_add');
+if (r6.kind === 'restock_add') {
+  assert.equal(r6.matchedProduct?.id, 'p6');
+  assert.equal(r6.quantity, 5);
+}
+
+// 7. Low confidence noise
+const r7 = parseVoiceCommand('uhh mumble', INITIAL_PRODUCTS, INITIAL_CUSTOMERS, { confidence: 0.42 });
+assert.equal(r7.kind, 'low_confidence_noise');
+
+// 8. Ambiguous product ("Tata")
+const r8 = parseVoiceCommand('Ramesh uncle, 1 tata', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r8.kind, 'bill');
+if (r8.kind === 'bill') {
+  assert.equal(r8.items[0].ambiguousMatches?.length, 2);
+}
+
+// 9. Unclear quantity ("sugar")
+const r9 = parseVoiceCommand('Ramesh uncle, sugar', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r9.kind, 'bill');
+if (r9.kind === 'bill') {
+  assert.equal(r9.items[0].missingField, 'quantity');
+}
+
+// 10. Unrecognized product ("2 packet kurkure")
+const r10 = parseVoiceCommand('2 packet kurkure', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r10.kind, 'bill');
+if (r10.kind === 'bill') {
+  assert.equal(r10.items[0].missingField, 'product');
+  assert.equal(r10.items[0].unrecognizedName, 'Kurkure');
+}
+
+// 11. Hinglish confidence 0 and 0.58 must NOT trigger shop noise
+const r11a = parseVoiceCommand('Ankan ka khata mein 140 udhar', INITIAL_PRODUCTS, INITIAL_CUSTOMERS, {
+  confidence: 0,
+});
+assert.equal(r11a.kind, 'direct_udhaar');
+if (r11a.kind === 'direct_udhaar') {
+  assert.equal(r11a.customerName, 'Ankan');
+  assert.equal(r11a.amount, 140);
+  assert.equal(r11a.isNewCustomer, true);
+}
+
+const r11b = parseVoiceCommand(
+  'Ankan ka khata mein rupaye 140 udhar',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS,
+  { confidence: 0.58 }
+);
+assert.equal(r11b.kind, 'direct_udhaar');
+if (r11b.kind === 'direct_udhaar') {
+  assert.equal(r11b.customerName, 'Ankan');
+  assert.equal(r11b.amount, 140);
+}
+
+// 12. "Ankan ke khate mein 140 udhaar"
+const r12 = parseVoiceCommand('Ankan ke khate mein 140 udhaar', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r12.kind, 'direct_udhaar');
+if (r12.kind === 'direct_udhaar') {
+  assert.equal(r12.customerName, 'Ankan');
+  assert.equal(r12.amount, 140);
+}
+
+// 13. "Ankan Khate Mein Tata Ti Rupayee" -> Ankan + UDHAAR + Tata Tea (missing qty)
+const r13 = parseVoiceCommand('Ankan Khate Mein Tata Ti Rupayee', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r13.kind, 'bill');
+if (r13.kind === 'bill') {
+  assert.equal(r13.customerName, 'Ankan');
+  assert.equal(r13.paymentMode, 'udhaar');
+  assert.equal(r13.items.length, 1);
+  assert.equal(r13.items[0].product?.id, 'p5');
+  assert.equal(r13.items[0].missingField, 'quantity');
+}
+
+// 14. Noise card "Use Anyway" bypasses low confidence
+const r14 = parseVoiceCommand('Ankan ka khata mein 140 udhar', INITIAL_PRODUCTS, INITIAL_CUSTOMERS, {
+  confidence: 0.35,
+  ignoreNoise: true,
+});
+assert.equal(r14.kind, 'direct_udhaar');
+
+// 15. Sample transactions include today's calendar day entries regardless of midnight hour
+const today = new Date();
+const todaysCount = INITIAL_TRANSACTIONS.filter((t) => {
+  const d = new Date(t.createdAt);
+  return (
+    d.getFullYear() === today.getFullYear() &&
+    d.getMonth() === today.getMonth() &&
+    d.getDate() === today.getDate()
+  );
+}).length;
+assert.ok(todaysCount >= 4, `Expected >=4 today transactions, got ${todaysCount}`);
+
+// 16. Unit mismatch flagging ("Tata Tea 1kg" vs catalog "250 g packet")
+const r16 = parseVoiceCommand('Tata Tea 1kg', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r16.kind, 'bill');
+if (r16.kind === 'bill') {
+  assert.equal(r16.items[0].product?.id, 'p5');
+  assert.equal(r16.items[0].spokenUnit, 'kg');
+  assert.ok(r16.items[0].unitMismatchWarning?.includes('250 g packet'));
+}
+
+// 17. Bengali billing: "Ramesh kaku, dui kilo chini ar ek litre shorsher tel, baki te lekho"
+const r17 = parseVoiceCommand(
+  'Ramesh kaku, dui kilo chini ar ek litre shorsher tel, baki te lekho',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r17.kind, 'bill');
+if (r17.kind === 'bill') {
+  assert.equal(r17.customerName, 'Ramesh Uncle');
+  assert.equal(r17.paymentMode, 'udhaar');
+  assert.equal(r17.items.length, 2);
+  assert.equal(r17.items[0].product?.id, 'p1');
+  assert.equal(r17.items[0].quantity, 2);
+  assert.equal(r17.items[1].product?.id, 'p2');
+  assert.equal(r17.items[1].quantity, 1);
+}
+
+// 18. Bengali direct udhaar: "Ramesh kaku er khata te 200 taka baki"
+const r18 = parseVoiceCommand(
+  'Ramesh kaku er khata te 200 taka baki',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r18.kind, 'direct_udhaar');
+if (r18.kind === 'direct_udhaar') {
+  assert.equal(r18.customerName, 'Ramesh Uncle');
+  assert.equal(r18.amount, 200);
+}
+
+// 19. Bengali balance check: "Ramesh kaku r baki koto?"
+const r19 = parseVoiceCommand('Ramesh kaku r baki koto?', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r19.kind, 'udhaar_query');
+if (r19.kind === 'udhaar_query') {
+  assert.equal(r19.matchedCustomer?.id, 'c1');
+}
+
+// 20. Bengali script + digits: "রমেশ কাকু, ২ কেজি চিনি আর ১ লিটার সরষের তেল, বাকিতে লেখো"
+const r20 = parseVoiceCommand(
+  'রমেশ কাকু, ২ কেজি চিনি আর ১ লিটার সরষের তেল, বাকিতে লেখো',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r20.kind, 'bill');
+if (r20.kind === 'bill') {
+  assert.equal(r20.paymentMode, 'udhaar');
+  assert.equal(r20.items.length, 2);
+  assert.equal(r20.items[0].product?.id, 'p1');
+  assert.equal(r20.items[0].quantity, 2);
+  assert.equal(r20.items[1].product?.id, 'p2');
+  assert.equal(r20.items[1].quantity, 1);
+}
+
+// 21. Fuzzy Levenshtein STT typo + filler verb stripping: "2 kg sugaar de do"
+const r21 = parseVoiceCommand('2 kg sugaar de do', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r21.kind, 'bill');
+if (r21.kind === 'bill') {
+  assert.equal(r21.items[0].product?.id, 'p1');
+  assert.equal(r21.items[0].quantity, 2);
+}
+
+// 22. Native Bengali direct udhaar: "রমেশ আঙ্কেল 220 টাকা ধার"
+const r22 = parseVoiceCommand('রমেশ আঙ্কেল 220 টাকা ধার', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r22.kind, 'direct_udhaar');
+if (r22.kind === 'direct_udhaar') {
+  assert.equal(r22.customerName, 'Ramesh Uncle');
+  assert.equal(r22.paymentMode, 'udhaar');
+  assert.equal(r22.amount, 220);
+}
+
+// 23. Unseen native Bengali & Hindi honorifics + direct udhaar
+const r23 = parseVoiceCommand('বিকাশ আঙ্কেল 150 টাকা ধার', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r23.kind, 'direct_udhaar');
+if (r23.kind === 'direct_udhaar') {
+  assert.equal(r23.customerName, 'বিকাশ Uncle');
+  assert.equal(r23.paymentMode, 'udhaar');
+  assert.equal(r23.amount, 150);
+}
+
+const r24 = parseVoiceCommand('सुरेश चाचा 300 रुपये उधार', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r24.kind, 'direct_udhaar');
+if (r24.kind === 'direct_udhaar') {
+  assert.equal(r24.customerName, 'सुरेश Chacha');
+  assert.equal(r24.paymentMode, 'udhaar');
+  assert.equal(r24.amount, 300);
+}
+
+// 25. Hindi STT typo + bare amount without currency: "रमेश अंकल का 220 उधर"
+const r25 = parseVoiceCommand('रमेश अंकल का 220 उधर', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r25.kind, 'direct_udhaar');
+if (r25.kind === 'direct_udhaar') {
+  assert.equal(r25.customerName, 'Ramesh Uncle');
+  assert.equal(r25.paymentMode, 'udhaar');
+  assert.equal(r25.amount, 220);
+}
+
+// 26. Bengali bare amount without টাকা: "রমেশ আঙ্কেল 220 ধার"
+const r26 = parseVoiceCommand('রমেশ আঙ্কেল 220 ধার', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r26.kind, 'direct_udhaar');
+if (r26.kind === 'direct_udhaar') {
+  assert.equal(r26.customerName, 'Ramesh Uncle');
+  assert.equal(r26.paymentMode, 'udhaar');
+  assert.equal(r26.amount, 220);
+}
+
+// 27. Hindi repayment parsing: "रमेश काका ने 200 रुपए दिए"
+const r27 = parseVoiceCommand('रमेश काका ने 200 रुपए दिए', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r27.kind, 'repayment');
+if (r27.kind === 'repayment') {
+  assert.equal(r27.customerName, 'Ramesh Uncle');
+  assert.equal(r27.amount, 200);
+}
+
+// 28. Bengali repayment parsing: "রমেশ কাকু ৩০০ টাকা দিয়েছেন"
+const r28 = parseVoiceCommand('রমেশ কাকু ৩০০ টাকা দিয়েছেন', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r28.kind, 'repayment');
+if (r28.kind === 'repayment') {
+  assert.equal(r28.customerName, 'Ramesh Uncle');
+  assert.equal(r28.amount, 300);
+}
+
+// 29. Low-stock query intent (Hindi & Bengali)
+const r29 = parseVoiceCommand('कौन-कौन से कम स्टॉक हैं?', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r29.kind, 'low_stock_query');
+
+const r30 = parseVoiceCommand('কম স্টক কি কি আছে?', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r30.kind, 'low_stock_query');
+
+console.log('ALL_PARSER_TESTS_PASSED');
