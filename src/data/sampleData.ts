@@ -253,6 +253,20 @@ export const INITIAL_PRODUCTS: Product[] = [
     isLoose: false,
     aliases: ['bread', 'white bread', 'pav', 'pauruti', 'ब्रेड', 'पाव', 'পাউরুটি'],
   },
+  {
+    id: 'p18',
+    name: 'Cold Drink',
+    hindiName: 'Cold Drink',
+    displayName: { en: 'Cold Drink', hi: 'कोल्ड ड्रिंक', bn: 'কোল্ড ড্রিংক' },
+    category: 'Beverages',
+    unit: 'packet',
+    packLabel: '750 ml bottle',
+    price: 45,
+    stock: 20,
+    lowStockThreshold: 6,
+    isLoose: false,
+    aliases: ['cold drink', 'coke', 'pepsi', 'sprite', 'thums up', 'कोल्ड ड्रिंक', 'কোল্ড ড্রিংক'],
+  },
 ];
 
 export const INITIAL_CUSTOMERS: Customer[] = [
