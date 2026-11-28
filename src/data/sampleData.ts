@@ -1,6 +1,6 @@
 import { Customer, Product, RestockItem, Transaction } from '../types/saybill';
 
-function todayRelativeIso(minutesAgo: number): string {
+function       todayRelativeIso(minutesAgo: number): string {
   const now = Date.now();
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
