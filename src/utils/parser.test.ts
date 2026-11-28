@@ -476,4 +476,15 @@ if (r38.kind === 'bill') {
   assert.equal(r38.items[1].quantity, 3);
 }
 
+// 39. Valid recognized speech with low confidence (e.g. 0.08 or 0.35) should ALWAYS be accepted
+const r39 = parseVoiceCommand('Ramesh uncle', INITIAL_PRODUCTS, INITIAL_CUSTOMERS, {
+  confidence: 0.35,
+});
+assert.notEqual(r39.kind, 'low_confidence_noise');
+
+const r40 = parseVoiceCommand('Ramesh uncle paid rupees 200', INITIAL_PRODUCTS, INITIAL_CUSTOMERS, {
+  confidence: 0.08,
+});
+assert.equal(r40.kind, 'repayment');
+
 console.log('ALL_PARSER_TESTS_PASSED');

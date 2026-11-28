@@ -6,6 +6,7 @@ import {
   BookOpenCheck,
   IndianRupee,
   Mic,
+  MoonStar,
   Package,
   Receipt,
   Sparkles,
@@ -27,6 +28,7 @@ interface DashboardScreenProps {
   onNavigateTab: (tab: AppTab) => void;
   onRunSampleCommand: (text: string) => void;
   onInspectTransaction: (tx: Transaction) => void;
+  onOpenDukaanBand: () => void;
 }
 
 function isSameCalendarDay(isoA: string, dateB: Date): boolean {
@@ -47,6 +49,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onNavigateTab,
   onRunSampleCommand,
   onInspectTransaction,
+  onOpenDukaanBand,
 }) => {
   const t = TRANSLATIONS[lang].dashboard;
   const [chartMode, setChartMode] = useState<'daily' | 'weekly'>('weekly');
@@ -232,6 +235,26 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </p>
         </button>
       </div>
+
+      {/* Dukaan Band (End-of-Day Summary) Trigger */}
+      <button
+        type="button"
+        onClick={onOpenDukaanBand}
+        className="w-full flex items-center justify-between gap-3 rounded-3xl border border-[#CFE0D2] bg-white px-4 py-3 text-left shadow-sm hover:border-[#14532D] hover:bg-[#F7FAF7] active:scale-[0.99] transition"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#E8F3EB] text-[#14532D]">
+            <MoonStar className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold text-[#14532D] truncate">
+              {t.todaysSummaryBtn}
+            </p>
+            <p className="text-xs text-stone-500 truncate">{t.salesSummary}</p>
+          </div>
+        </div>
+        <ArrowUpRight className="w-5 h-5 shrink-0 text-[#14532D]" />
+      </button>
 
       {/* Daily / Weekly Sales Summary Toggle Chart */}
       <div className="rounded-3xl border border-[#E6DFD1] bg-white p-4 shadow-sm">

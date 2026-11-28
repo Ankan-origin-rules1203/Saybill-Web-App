@@ -43,7 +43,12 @@ import { DashboardScreen } from './components/DashboardScreen';
 import { UdhaarScreen } from './components/UdhaarScreen';
 import { InventoryScreen } from './components/InventoryScreen';
 import { ReceiptsScreen } from './components/ReceiptsScreen';
-import { GeminiSettingsModal, UpiDemoModal, WhatsAppDemoModal } from './components/DemoModals';
+import {
+  DukaanBandModal,
+  GeminiSettingsModal,
+  UpiDemoModal,
+  WhatsAppDemoModal,
+} from './components/DemoModals';
 import { LanguageOnboardingModal } from './components/LanguageOnboardingModal';
 
 export function App() {
@@ -76,6 +81,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [isParsing, setIsParsing] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [showDukaanBand, setShowDukaanBand] = useState<boolean>(false);
   const [hasGeminiKey, setHasGeminiKey] = useState<boolean>(() =>
     Boolean(storageService.getGeminiApiKey())
   );
@@ -1015,6 +1021,7 @@ export function App() {
 
     const prevBal = target.udhaarBalance;
     const nextBal = Math.max(0, prevBal - amount);
+    const overpayment = Math.max(0, amount - prevBal);
 
     setCustomers((prev) =>
       prev.map((c) =>
@@ -1035,6 +1042,7 @@ export function App() {
       totalAmount: amount,
       previousUdhaar: prevBal,
       updatedUdhaar: nextBal,
+      overpayment: overpayment > 0 ? overpayment : undefined,
       createdAt: new Date().toISOString(),
       inputSource,
     };
@@ -1044,7 +1052,8 @@ export function App() {
       getLocalizedName(target, activeLang),
       amount,
       nextBal,
-      recognitionLocale
+      recognitionLocale,
+      overpayment
     );
     speak(reply);
     setActiveCard({
@@ -1052,7 +1061,11 @@ export function App() {
       transaction: tx,
       spokenReply: reply.text,
     });
-    showToast(`Logged ₹${amount} repayment for ${target.name}`, true);
+    const overpayToast =
+      overpayment > 0
+        ? ` • ${t.udhaar.changeAdvance}: ₹${overpayment}`
+        : '';
+    showToast(`Logged ₹${amount} repayment for ${getLocalizedName(target, activeLang)}${overpayToast}`, true);
   };
 
   const handleConfirmDirectUdhaar = (
@@ -1308,6 +1321,7 @@ export function App() {
               restockList={restockList}
               onNavigateTab={setActiveTab}
               onRunSampleCommand={(text) => handleCommandSubmit(text, 'quick_sample', 0.95)}
+              onOpenDukaanBand={() => setShowDukaanBand(true)}
               onInspectTransaction={(tx) =>
                 setActiveCard({
                   kind: 'bill_saved',
@@ -1617,6 +1631,15 @@ export function App() {
 
         {showOnboarding && (
           <LanguageOnboardingModal onSelectLanguage={handleSelectAppLang} />
+        )}
+
+        {showDukaanBand && (
+          <DukaanBandModal
+            lang={activeLang}
+            transactions={transactions}
+            products={products}
+            onClose={() => setShowDukaanBand(false)}
+          />
         )}
       </div>
     </div>

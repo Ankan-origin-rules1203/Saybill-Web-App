@@ -151,12 +151,14 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
   const [interimText, setInterimText] = useState('');
   const [showSamples, setShowSamples] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
+  const [micPermissionDenied, setMicPermissionDenied] = useState(false);
   const [, setVoicesVersion] = useState(0);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isListeningRef = useRef(false);
 
   const webSpeechSupported = voiceInputService.isWebSpeechSupported();
+  const isMicDisabled = !webSpeechSupported || micPermissionDenied;
 
   useEffect(() => {
     return speechOutputService.onVoicesChanged(() => setVoicesVersion((v) => v + 1));
@@ -230,10 +232,9 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
       setIsListening(false);
       setInterimText('');
       if (event.error === 'aborted') return;
-      if (event.error === 'not-allowed') {
-        if (!silentOnFailure) {
-          setMicError(t.micBlocked);
-        }
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        setMicPermissionDenied(true);
+        setMicError(t.micBlocked);
       } else if (event.error === 'no-speech') {
         if (!silentOnFailure) {
           onSubmitCommand('', 'mic', 0.25);
@@ -271,10 +272,10 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
 
   // Automatically switch on mic when confirmation/clarification prompt finishes speaking
   useEffect(() => {
-    if (autoListenTrigger > 0 && !isListeningRef.current) {
+    if (autoListenTrigger > 0 && !isListeningRef.current && !isMicDisabled) {
       startListeningRef.current(true);
     }
-  }, [autoListenTrigger]);
+  }, [autoListenTrigger, isMicDisabled]);
 
   const toggleMic = () => {
     if (isListening) {
@@ -343,21 +344,28 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
         </div>
       )}
 
-      {/* Mic Error Banner */}
-      {micError && (
-        <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 text-xs text-amber-900">
-          <span className="flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-            {micError}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMicError(null)}
-            className="font-bold underline shrink-0"
-          >
-            OK
-          </button>
+      {/* Graceful No-Mic / Non-Chrome Fallback Banner */}
+      {isMicDisabled ? (
+        <div className="mb-2 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-900">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+          <span>{!webSpeechSupported ? t.micUnavailable : t.micBlocked}</span>
         </div>
+      ) : (
+        micError && (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 text-xs text-amber-900">
+            <span className="flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+              {micError}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMicError(null)}
+              className="font-bold underline shrink-0"
+            >
+              OK
+            </button>
+          </div>
+        )
       )}
 
       {/* 4 Featured Quick-Test Chips (localized to active language) */}
@@ -449,25 +457,40 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
 
         {/* Oversized Prominent Mic Button */}
         <div className="relative shrink-0">
-          {isListening && (
+          {isListening && !isMicDisabled && (
             <span className="absolute inset-0 rounded-full bg-red-500 animate-mic-pulse" />
           )}
           <button
             type="button"
             onClick={toggleMic}
-            aria-label={isListening ? 'Stop listening' : 'Start voice command'}
-            title={
-              webSpeechSupported
-                ? 'Tap to speak (Web Speech API)'
-                : 'Mic unsupported in this browser — tap for options'
+            disabled={isMicDisabled}
+            aria-label={
+              isMicDisabled
+                ? 'Microphone unavailable'
+                : isListening
+                ? 'Stop listening'
+                : 'Start voice command'
             }
-            className={`relative z-10 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition active:scale-95 ${
-              isListening
-                ? 'bg-red-600 text-white ring-4 ring-red-200'
-                : 'bg-[#14532D] text-white hover:bg-[#166534] ring-4 ring-emerald-100'
+            title={
+              isMicDisabled
+                ? !webSpeechSupported
+                  ? t.micUnavailable
+                  : t.micBlocked
+                : 'Tap to speak (Web Speech API)'
+            }
+            className={`relative z-10 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition ${
+              isMicDisabled
+                ? 'bg-stone-300 text-stone-500 ring-2 ring-stone-200 cursor-not-allowed opacity-80'
+                : isListening
+                ? 'bg-red-600 text-white ring-4 ring-red-200 active:scale-95'
+                : 'bg-[#14532D] text-white hover:bg-[#166534] ring-4 ring-emerald-100 active:scale-95'
             }`}
           >
-            {isListening ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
+            {isMicDisabled || isListening ? (
+              <MicOff className="w-6 h-6" />
+            ) : (
+              <Mic className="w-6 h-6" />
+            )}
           </button>
         </div>
       </form>

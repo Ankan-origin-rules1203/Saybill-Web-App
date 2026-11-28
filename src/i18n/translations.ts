@@ -86,6 +86,7 @@ export interface TranslationBundle {
     lowStock: string;
     onRestockList: string;
     salesSummary: string;
+    todaysSummaryBtn: string;
     daily: string;
     weekly: string;
     todayLabel: string;
@@ -160,6 +161,7 @@ export interface TranslationBundle {
     previousUdhaar: string;
     addToUdhaar: string;
     updatedUdhaarBalance: string;
+    changeAdvance: string;
     confirmUdhaarEntry: string;
     directUdhaarEntry: string;
     alertBelow: string;
@@ -201,6 +203,7 @@ export interface TranslationBundle {
     repaymentLabel: string;
     walkIn: string;
     addedViaVoice: string;
+    changeAdvance: string;
   };
   inventory: {
     allItems: string;
@@ -279,6 +282,17 @@ export interface TranslationBundle {
     confirmResetPrompt: string;
     confirmResetBtn: string;
     cancelResetBtn: string;
+    shopUpiLabel: string;
+    shopUpiPlaceholder: string;
+    dukaanBandTitle: string;
+    dukaanBandSubtitle: string;
+    cashCollected: string;
+    upiCollected: string;
+    newUdhaarGiven: string;
+    udhaarRecovered: string;
+    topSellingItem: string;
+    noSalesYet: string;
+    exportWhatsApp: string;
   };
 }
 
@@ -324,6 +338,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       lowStock: 'Low Stock',
       onRestockList: 'on restock list',
       salesSummary: 'Sales Summary',
+      todaysSummaryBtn: "Today's Summary",
       daily: 'Daily',
       weekly: 'Weekly',
       todayLabel: 'Today',
@@ -357,9 +372,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
         'No Bengali voice on this browser — add a Gemini API key or test on mobile Chrome/Edge for native Bengali audio',
       noNativeHi:
         'No Hindi voice on this browser — add a Gemini API key or test on mobile Chrome/Edge for native Hindi audio',
-      micBlocked: 'Microphone permission denied. Type below or use Quick-Test Samples.',
+      micBlocked: 'Microphone access denied — type or tap a sample command below',
       micUnavailable:
-        'Browser Web Speech mic unavailable here. Type below or use Quick-Test Samples.',
+        'Voice requires Chrome/Edge — type or tap a sample command below',
       confirmHint: 'Listening — say "Confirm" / "Haan" to save, or "Cancel"',
       sayOptionPrompt: 'Say "1" for {a} or "2" for {b}',
       howManyPrompt: 'How many {unit} of {name}?',
@@ -419,6 +434,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       previousUdhaar: 'Previous Udhaar',
       addToUdhaar: 'Add to Udhaar',
       updatedUdhaarBalance: 'Updated Udhaar Balance',
+      changeAdvance: 'Change / Advance',
       confirmUdhaarEntry: 'Confirm Udhaar Entry',
       directUdhaarEntry: 'Direct Udhaar Entry',
       alertBelow: 'Alert below',
@@ -460,6 +476,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       repaymentLabel: 'Repayment',
       walkIn: 'Walk-in Customer',
       addedViaVoice: 'Added via Voice',
+      changeAdvance: 'Change / Advance',
     },
     inventory: {
       allItems: 'All Items',
@@ -540,6 +557,17 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       confirmResetPrompt: 'Reset all demo data?',
       confirmResetBtn: 'Confirm',
       cancelResetBtn: 'Cancel',
+      shopUpiLabel: 'Shop UPI ID (for scannable QR)',
+      shopUpiPlaceholder: 'e.g. myshop@okicici',
+      dukaanBandTitle: "Dukaan Band — Today's Summary",
+      dukaanBandSubtitle: 'End-of-day cash, UPI & udhaar closing',
+      cashCollected: 'Cash Collected',
+      upiCollected: 'UPI Collected',
+      newUdhaarGiven: 'New Udhaar Given',
+      udhaarRecovered: 'Udhaar Recovered',
+      topSellingItem: 'Top-Selling Item Today',
+      noSalesYet: 'No items sold today yet',
+      exportWhatsApp: 'Send Daily Summary on WhatsApp',
     },
   },
 
@@ -583,6 +611,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       lowStock: 'कम स्टॉक',
       onRestockList: 'रीस्टॉक लिस्ट में',
       salesSummary: 'बिक्री सारांश',
+      todaysSummaryBtn: 'आज का हिसाब',
       daily: 'दैनिक',
       weekly: 'साप्ताहिक',
       todayLabel: 'आज',
@@ -614,8 +643,8 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       samplesHeading: 'टेस्ट करने के लिए किसी भी कमांड पर टैप करें',
       noNativeBn: 'इस ब्राउज़र में बांग्ला आवाज़ नहीं है — Gemini API कुंजी जोड़ें या मोबाइल Chrome/Edge पर सुनें',
       noNativeHi: 'इस ब्राउज़र में हिन्दी आवाज़ नहीं है — Gemini API कुंजी जोड़ें या मोबाइल Chrome/Edge पर सुनें',
-      micBlocked: 'माइक की अनुमति नहीं है। टाइप करें या नीचे सैंपल दबाएं।',
-      micUnavailable: 'ब्राउज़र माइक उपलब्ध नहीं है। टाइप करें या सैंपल उपयोग करें।',
+      micBlocked: 'माइक की अनुमति नहीं है — नीचे टाइप करें या सैंपल कमांड दबाएं',
+      micUnavailable: 'वॉइस के लिए Chrome/Edge ज़रूरी है — नीचे टाइप करें या सैंपल कमांड दबाएं',
       confirmHint: 'सुन रहा हूँ — सेव करने के लिए "हाँ" / "कन्फर्म" बोलें या "नहीं"',
       sayOptionPrompt: '{a} के लिए "1" या {b} के लिए "2" बोलें',
       howManyPrompt: '{name} के कितने {unit}?',
@@ -674,6 +703,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       previousUdhaar: 'पिछला उधार',
       addToUdhaar: 'उधार जोड़ें',
       updatedUdhaarBalance: 'कुल नया उधार',
+      changeAdvance: 'वापसी / एडवांस',
       confirmUdhaarEntry: 'उधार कन्फर्म करें',
       directUdhaarEntry: 'सीधा उधार एंट्री',
       alertBelow: 'अलर्ट सीमा',
@@ -715,6 +745,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       repaymentLabel: 'उधार वापसी',
       walkIn: 'नकद ग्राहक',
       addedViaVoice: 'आवाज़ से जोड़ा गया',
+      changeAdvance: 'वापसी / एडवांस',
     },
     inventory: {
       allItems: 'सभी सामान',
@@ -794,6 +825,17 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       confirmResetPrompt: 'सारा डेमो डेटा रीसेट करें?',
       confirmResetBtn: 'हाँ, रीसेट',
       cancelResetBtn: 'नहीं',
+      shopUpiLabel: 'दुकान का UPI ID (स्कैन QR के लिए)',
+      shopUpiPlaceholder: 'जैसे: myshop@okicici',
+      dukaanBandTitle: 'दुकान बंद — आज का हिसाब',
+      dukaanBandSubtitle: 'दिन भर का कैश, UPI और उधार हिसाब',
+      cashCollected: 'कुल कैश आया',
+      upiCollected: 'कुल UPI आया',
+      newUdhaarGiven: 'नया उधार दिया',
+      udhaarRecovered: 'उधार वापस आया',
+      topSellingItem: 'आज सबसे ज़्यादा बिका',
+      noSalesYet: 'आज अभी तक कोई बिक्री नहीं हुई',
+      exportWhatsApp: 'WhatsApp पर आज का हिसाब भेजें',
     },
   },
 
@@ -837,6 +879,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       lowStock: 'কম স্টক',
       onRestockList: 'রিস্টক লিস্টে',
       salesSummary: 'বিক্রির হিসাব',
+      todaysSummaryBtn: 'আজকের হিসাব',
       daily: 'দৈনিক',
       weekly: 'সাপ্তাহিক',
       todayLabel: 'আজ',
@@ -870,8 +913,8 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
         'এই ব্রাউজারে বাংলা ভয়েস নেই — Gemini API কী দিন বা মোবাইল Chrome/Edge-এ শুনুন',
       noNativeHi:
         'এই ব্রাউজারে হিন্দি ভয়েস নেই — Gemini API কী দিন বা মোবাইল Chrome/Edge-এ শুনুন',
-      micBlocked: 'মাইকের অনুমতি নেই। নিচে লিখুন বা নমুনা কমান্ড ট্যাপ করুন।',
-      micUnavailable: 'এই ব্রাউজারে মাইক নেই। নিচে লিখুন বা নমুনা ব্যবহার করুন।',
+      micBlocked: 'মাইকের অনুমতি নেই — নিচে লিখুন বা নমুনা কমান্ড ট্যাপ করুন',
+      micUnavailable: 'ভয়েসের জন্য Chrome/Edge প্রয়োজন — নিচে লিখুন বা নমুনা কমান্ড ট্যাপ করুন',
       confirmHint: 'শুনছি — সেভ করতে "হ্যাঁ" / "ঠিক আছে" বলুন, অথবা "না"',
       sayOptionPrompt: '{a}-এর জন্য "১" অথবা {b}-এর জন্য "২" বলুন',
       howManyPrompt: '{name} কত {unit} লাগবে?',
@@ -930,6 +973,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       previousUdhaar: 'আগের বাকি',
       addToUdhaar: 'ধার যোগ',
       updatedUdhaarBalance: 'মোট নতুন বাকি',
+      changeAdvance: 'ফেরত / অগ্রিম',
       confirmUdhaarEntry: 'ধার কনফার্ম করুন',
       directUdhaarEntry: 'সরাসরি ধার এন্ট্রি',
       alertBelow: 'সতর্কতা',
@@ -971,6 +1015,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       repaymentLabel: 'বাকি শোধ',
       walkIn: 'নগদ ক্রেতা',
       addedViaVoice: 'ভয়েসে যোগ হয়েছে',
+      changeAdvance: 'ফেরত / অগ্রিম',
     },
     inventory: {
       allItems: 'সব জিনিস',
@@ -1050,6 +1095,17 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       confirmResetPrompt: 'সব ডেমো ডেটা রিসেট করবেন?',
       confirmResetBtn: 'হ্যাঁ, রিসেট',
       cancelResetBtn: 'না',
+      shopUpiLabel: 'দোকানের UPI ID (QR কোডের জন্য)',
+      shopUpiPlaceholder: 'যেমন: myshop@okicici',
+      dukaanBandTitle: 'দোকান বন্ধ — আজকের হিসাব',
+      dukaanBandSubtitle: 'সারাদিনের নগদ, UPI ও বাকি হিসাব',
+      cashCollected: 'মোট নগদ এসেছে',
+      upiCollected: 'মোট UPI এসেছে',
+      newUdhaarGiven: 'নতুন ধার দেওয়া',
+      udhaarRecovered: 'বাকি আদায়',
+      topSellingItem: 'আজ সবচেয়ে বেশি বিক্রি',
+      noSalesYet: 'আজ এখনও কোনো বিক্রি হয়নি',
+      exportWhatsApp: 'WhatsApp-এ আজকের হিসাব পাঠান',
     },
   },
 };
