@@ -775,6 +775,15 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
                   </span>
                 </div>
               )}
+
+              {card.transaction.overpayment !== undefined && card.transaction.overpayment > 0 && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 flex items-center justify-between text-sm">
+                  <span className="font-semibold text-emerald-900">{t.changeAdvance}</span>
+                  <span className="font-extrabold text-[#14532D] tabular-nums">
+                    ₹{card.transaction.overpayment}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -880,6 +889,14 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
                   ₹{Math.max(0, (card.customer?.udhaarBalance ?? 0) - (Number(repayAmountInput) || 0))}
                 </span>
               </div>
+              {(Number(repayAmountInput) || 0) > (card.customer?.udhaarBalance ?? 0) && (
+                <div className="flex justify-between items-center rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm">
+                  <span className="font-bold text-emerald-900">{t.changeAdvance}</span>
+                  <span className="font-extrabold text-[#14532D] tabular-nums">
+                    ₹{(Number(repayAmountInput) || 0) - (card.customer?.udhaarBalance ?? 0)}
+                  </span>
+                </div>
+              )}
             </div>
 
             <button

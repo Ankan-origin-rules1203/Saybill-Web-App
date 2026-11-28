@@ -928,6 +928,7 @@ export function App() {
 
     const prevBal = target.udhaarBalance;
     const nextBal = Math.max(0, prevBal - amount);
+    const overpayment = Math.max(0, amount - prevBal);
 
     setCustomers((prev) =>
       prev.map((c) =>
@@ -948,6 +949,7 @@ export function App() {
       totalAmount: amount,
       previousUdhaar: prevBal,
       updatedUdhaar: nextBal,
+      overpayment: overpayment > 0 ? overpayment : undefined,
       createdAt: new Date().toISOString(),
       inputSource,
     };
@@ -957,7 +959,8 @@ export function App() {
       getLocalizedName(target, activeLang),
       amount,
       nextBal,
-      recognitionLocale
+      recognitionLocale,
+      overpayment
     );
     speak(reply);
     setActiveCard({
@@ -965,7 +968,11 @@ export function App() {
       transaction: tx,
       spokenReply: reply.text,
     });
-    showToast(`Logged ₹${amount} repayment for ${target.name}`, true);
+    const overpayToast =
+      overpayment > 0
+        ? ` • ${t.udhaar.changeAdvance}: ₹${overpayment}`
+        : '';
+    showToast(`Logged ₹${amount} repayment for ${getLocalizedName(target, activeLang)}${overpayToast}`, true);
   };
 
   const handleConfirmDirectUdhaar = (

@@ -39,6 +39,31 @@ function hiUnit(unit: UnitType): string {
   return 'पैकेट';
 }
 
+function localizeCustomer(customerName: string, locale: SpeechRecognitionLocale): string {
+  if (customerName === 'Walk-in Customer') {
+    if (locale === 'bn-IN') return 'সাধারণ ক্রেতা';
+    if (locale === 'hi-IN') return 'वॉक-इन ग्राहक';
+  }
+  return customerName;
+}
+
+function localizeMode(
+  mode: 'cash' | 'upi' | 'udhaar',
+  locale: SpeechRecognitionLocale
+): string {
+  if (mode === 'cash') {
+    if (locale === 'bn-IN') return 'নগদ';
+    if (locale === 'hi-IN') return 'कैश';
+    return 'CASH';
+  }
+  if (mode === 'udhaar') {
+    if (locale === 'bn-IN') return 'ধার';
+    if (locale === 'hi-IN') return 'उधार';
+    return 'UDHAAR';
+  }
+  return 'UPI';
+}
+
 export const speechReplies = {
   shopNoise(locale: SpeechRecognitionLocale): SpokenReply {
     const en = 'Too much shop noise. Please repeat the items clearly.';
@@ -97,6 +122,8 @@ export const speechReplies = {
     paymentMode: 'cash' | 'upi' | 'udhaar',
     locale: SpeechRecognitionLocale
   ): SpokenReply {
+    const cust = localizeCustomer(customerName, locale);
+    const modeLabel = localizeMode(paymentMode, locale);
     const en =
       paymentMode === 'udhaar'
         ? `${customerName}'s bill is ₹${total}. Add to udhaar? Say Yes or Confirm.`
@@ -107,8 +134,8 @@ export const speechReplies = {
       return {
         text:
           paymentMode === 'udhaar'
-            ? `${customerName}-এর বিল ${amt} টাকা। ধারে যোগ করতে চান? হ্যাঁ বা ঠিক আছে বলুন।`
-            : `${customerName}-এর বিল ${amt} টাকা (${paymentMode.toUpperCase()})। কনফার্ম করতে হ্যাঁ বলুন।`,
+            ? `${cust}-এর বিল ${amt} টাকা। ধারে যোগ করতে চান? হ্যাঁ বা ঠিক আছে বলুন।`
+            : `${cust}-এর বিল ${amt} টাকা (${modeLabel})। কনফার্ম করতে হ্যাঁ বলুন।`,
         fallbackText: en,
       };
     }
@@ -118,8 +145,8 @@ export const speechReplies = {
       return {
         text:
           paymentMode === 'udhaar'
-            ? `${customerName} का बिल ${amt} रुपये है। उधार खाते में जोड़ें? हाँ या ठीक है बोलें।`
-            : `${customerName} का बिल ${amt} रुपये (${paymentMode.toUpperCase()}) है। कन्फर्म करने के लिए हाँ बोलें।`,
+            ? `${cust} का बिल ${amt} रुपये है। उधार खाते में जोड़ें? हाँ या ठीक है बोलें।`
+            : `${cust} का बिल ${amt} रुपये (${modeLabel}) है। कन्फर्म करने के लिए हाँ बोलें।`,
         fallbackText: en,
       };
     }
@@ -127,14 +154,14 @@ export const speechReplies = {
     return { text: en, fallbackText: en };
   },
 
-
-
   billConfirmed(
     customerName: string,
     total: number,
     paymentMode: 'cash' | 'upi' | 'udhaar',
     locale: SpeechRecognitionLocale
   ): SpokenReply {
+    const cust = localizeCustomer(customerName, locale);
+    const modeLabel = localizeMode(paymentMode, locale);
     const en =
       paymentMode === 'udhaar'
         ? `${customerName}'s bill is ₹${total}. Added to udhaar account.`
@@ -145,8 +172,8 @@ export const speechReplies = {
       return {
         text:
           paymentMode === 'udhaar'
-            ? `${customerName}-এর ${amt} টাকার বিল সেভ হয়েছে। ধারে যোগ করা হয়েছে।`
-            : `${customerName}-এর ${amt} টাকার ${paymentMode.toUpperCase()} বিল সেভ হয়েছে।`,
+            ? `${cust}-এর ${amt} টাকার বিল সেভ হয়েছে। ধারে যোগ করা হয়েছে।`
+            : `${cust}-এর ${amt} টাকার ${modeLabel} বিল সেভ হয়েছে।`,
         fallbackText: en,
       };
     }
@@ -156,8 +183,8 @@ export const speechReplies = {
       return {
         text:
           paymentMode === 'udhaar'
-            ? `${customerName} का ${amt} रुपये का बिल सेव हो गया। उधार खाते में जोड़ दिया गया है।`
-            : `${customerName} का ${amt} रुपये का ${paymentMode.toUpperCase()} बिल सेव हो गया।`,
+            ? `${cust} का ${amt} रुपये का बिल सेव हो गया। उधार खाते में जोड़ दिया गया है।`
+            : `${cust} का ${amt} रुपये का ${modeLabel} बिल सेव हो गया।`,
         fallbackText: en,
       };
     }
@@ -273,18 +300,19 @@ export const speechReplies = {
     mode: 'cash' | 'upi',
     locale: SpeechRecognitionLocale
   ): SpokenReply {
+    const modeLabel = localizeMode(mode, locale);
     const en = `${customerName} paid ₹${amount} ${mode}. Say Yes or Confirm to update balance.`;
     if (locale === 'bn-IN') {
       const amt = toLocaleDigits(amount, 'bn-IN');
       return {
-        text: `${customerName} ${amt} টাকা (${mode.toUpperCase()}) দিয়েছেন। কনফার্ম করতে হ্যাঁ বলুন।`,
+        text: `${customerName} ${amt} টাকা (${modeLabel}) দিয়েছেন। কনফার্ম করতে হ্যাঁ বলুন।`,
         fallbackText: en,
       };
     }
     if (locale === 'hi-IN') {
       const amt = toLocaleDigits(amount, 'hi-IN');
       return {
-        text: `${customerName} ने ${amt} रुपये ${mode.toUpperCase()} दिए। कन्फर्म करने के लिए हाँ बोलें।`,
+        text: `${customerName} ने ${amt} रुपये ${modeLabel} दिए। कन्फर्म करने के लिए हाँ बोलें।`,
         fallbackText: en,
       };
     }
@@ -297,18 +325,24 @@ export const speechReplies = {
     customerName: string,
     amount: number,
     remaining: number,
-    locale: SpeechRecognitionLocale
+    locale: SpeechRecognitionLocale,
+    overpayment = 0
   ): SpokenReply {
-    const en = `Recorded ₹${amount} payment from ${customerName}. Updated udhaar balance is ₹${remaining}.`;
+    const extraEn = overpayment > 0 ? ` Change / Advance: ₹${overpayment}.` : '';
+    const en = `Recorded ₹${amount} payment from ${customerName}. Updated udhaar balance is ₹${remaining}.${extraEn}`;
     if (locale === 'bn-IN') {
+      const extraBn =
+        overpayment > 0 ? ` ফেরত বা অগ্রিম ${toLocaleDigits(overpayment, 'bn-IN')} টাকা।` : '';
       return {
-        text: `${customerName}-এর ${toLocaleDigits(amount, 'bn-IN')} টাকা জমা হয়েছে। এখন বাকি ${toLocaleDigits(remaining, 'bn-IN')} টাকা।`,
+        text: `${customerName}-এর ${toLocaleDigits(amount, 'bn-IN')} টাকা জমা হয়েছে। এখন বাকি ${toLocaleDigits(remaining, 'bn-IN')} টাকা।${extraBn}`,
         fallbackText: en,
       };
     }
     if (locale === 'hi-IN') {
+      const extraHi =
+        overpayment > 0 ? ` वापसी या एडवांस ${toLocaleDigits(overpayment, 'hi-IN')} रुपये।` : '';
       return {
-        text: `${customerName} के ${toLocaleDigits(amount, 'hi-IN')} रुपये जमा हो गए। अब बाकी उधार ${toLocaleDigits(remaining, 'hi-IN')} रुपये है।`,
+        text: `${customerName} के ${toLocaleDigits(amount, 'hi-IN')} रुपये जमा हो गए। अब बाकी उधार ${toLocaleDigits(remaining, 'hi-IN')} रुपये है।${extraHi}`,
         fallbackText: en,
       };
     }

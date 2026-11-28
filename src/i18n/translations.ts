@@ -161,6 +161,7 @@ export interface TranslationBundle {
     previousUdhaar: string;
     addToUdhaar: string;
     updatedUdhaarBalance: string;
+    changeAdvance: string;
     confirmUdhaarEntry: string;
     directUdhaarEntry: string;
     alertBelow: string;
@@ -197,6 +198,7 @@ export interface TranslationBundle {
     repaymentLabel: string;
     walkIn: string;
     addedViaVoice: string;
+    changeAdvance: string;
   };
   inventory: {
     allItems: string;
@@ -427,6 +429,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       previousUdhaar: 'Previous Udhaar',
       addToUdhaar: 'Add to Udhaar',
       updatedUdhaarBalance: 'Updated Udhaar Balance',
+      changeAdvance: 'Change / Advance',
       confirmUdhaarEntry: 'Confirm Udhaar Entry',
       directUdhaarEntry: 'Direct Udhaar Entry',
       alertBelow: 'Alert below',
@@ -463,6 +466,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       repaymentLabel: 'Repayment',
       walkIn: 'Walk-in Customer',
       addedViaVoice: 'Added via Voice',
+      changeAdvance: 'Change / Advance',
     },
     inventory: {
       allItems: 'All Items',
@@ -689,6 +693,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       previousUdhaar: 'पिछला उधार',
       addToUdhaar: 'उधार जोड़ें',
       updatedUdhaarBalance: 'कुल नया उधार',
+      changeAdvance: 'वापसी / एडवांस',
       confirmUdhaarEntry: 'उधार कन्फर्म करें',
       directUdhaarEntry: 'सीधा उधार एंट्री',
       alertBelow: 'अलर्ट सीमा',
@@ -725,6 +730,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       repaymentLabel: 'उधार वापसी',
       walkIn: 'नकद ग्राहक',
       addedViaVoice: 'आवाज़ से जोड़ा गया',
+      changeAdvance: 'वापसी / एडवांस',
     },
     inventory: {
       allItems: 'सभी सामान',
@@ -952,6 +958,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       previousUdhaar: 'আগের বাকি',
       addToUdhaar: 'ধার যোগ',
       updatedUdhaarBalance: 'মোট নতুন বাকি',
+      changeAdvance: 'ফেরত / অগ্রিম',
       confirmUdhaarEntry: 'ধার কনফার্ম করুন',
       directUdhaarEntry: 'সরাসরি ধার এন্ট্রি',
       alertBelow: 'সতর্কতা',
@@ -988,6 +995,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       repaymentLabel: 'বাকি শোধ',
       walkIn: 'নগদ ক্রেতা',
       addedViaVoice: 'ভয়েসে যোগ হয়েছে',
+      changeAdvance: 'ফেরত / অগ্রিম',
     },
     inventory: {
       allItems: 'সব জিনিস',

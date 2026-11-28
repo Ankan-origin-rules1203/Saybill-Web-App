@@ -265,7 +265,6 @@ export const UdhaarScreen: React.FC<UdhaarScreenProps> = ({
                       <input
                         type="number"
                         min="1"
-                        max={customer.udhaarBalance}
                         value={repayAmount}
                         onChange={(e) => setRepayAmount(e.target.value)}
                         className="w-full rounded-xl border border-emerald-300 bg-white pl-7 pr-3 py-2 text-base font-extrabold"
@@ -283,6 +282,12 @@ export const UdhaarScreen: React.FC<UdhaarScreenProps> = ({
                       {t.save}
                     </button>
                   </div>
+                  {(Number(repayAmount) || 0) > customer.udhaarBalance && (
+                    <div className="flex items-center justify-between rounded-xl bg-white border border-emerald-300 px-3 py-1.5 text-xs font-bold text-[#14532D]">
+                      <span>{t.changeAdvance}:</span>
+                      <span>₹{(Number(repayAmount) || 0) - customer.udhaarBalance}</span>
+                    </div>
+                  )}
                 </div>
               )}
 

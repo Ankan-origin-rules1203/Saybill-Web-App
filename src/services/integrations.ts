@@ -572,13 +572,16 @@ export const demoWhatsAppService = {
     });
 
     if (tx.type === 'repayment') {
+      const modeHi = tx.paymentMode === 'cash' ? 'कैश' : 'UPI';
+      const modeBn = tx.paymentMode === 'cash' ? 'নগদ' : 'UPI';
       if (lang === 'hi') {
         return [
           `*${shopName}* — उधार भुगतान रसीद`,
           `रसीद: ${tx.receiptNumber} | ${dateStr}`,
           `ग्राहक: ${tx.customerName}`,
-          `जमा (${tx.paymentMode.toUpperCase()}): ₹${tx.totalAmount}`,
+          `जमा (${modeHi}): ₹${tx.totalAmount}`,
           `बाकी उधार: ₹${tx.updatedUdhaar ?? 0}`,
+          ...(tx.overpayment && tx.overpayment > 0 ? [`वापसी / एडवांस: ₹${tx.overpayment}`] : []),
           `धन्यवाद 🙏`,
         ].join('\n');
       }
@@ -587,8 +590,9 @@ export const demoWhatsAppService = {
           `*${shopName}* — বাকি জমার রসিদ`,
           `রসিদ: ${tx.receiptNumber} | ${dateStr}`,
           `গ্রাহক: ${tx.customerName}`,
-          `জমা (${tx.paymentMode.toUpperCase()}): ₹${tx.totalAmount}`,
+          `জমা (${modeBn}): ₹${tx.totalAmount}`,
           `অবশিষ্ট বাকি: ₹${tx.updatedUdhaar ?? 0}`,
+          ...(tx.overpayment && tx.overpayment > 0 ? [`ফেরত / অগ্রিম: ₹${tx.overpayment}`] : []),
           `ধন্যবাদ 🙏`,
         ].join('\n');
       }
@@ -598,6 +602,7 @@ export const demoWhatsAppService = {
         `Customer: ${tx.customerName}`,
         `Paid (${tx.paymentMode.toUpperCase()}): ₹${tx.totalAmount}`,
         `Remaining Udhaar Balance: ₹${tx.updatedUdhaar ?? 0}`,
+        ...(tx.overpayment && tx.overpayment > 0 ? [`Change / Advance: ₹${tx.overpayment}`] : []),
         `Thank you! Dhanyavaad 🙏`,
       ].join('\n');
     }
@@ -622,9 +627,9 @@ export const demoWhatsAppService = {
           ? `ধারে যোগ হয়েছে | মোট বাকি: ₹${tx.updatedUdhaar ?? tx.totalAmount}`
           : `Added to Udhaar | Updated Balance: ₹${tx.updatedUdhaar ?? tx.totalAmount}`
         : lang === 'hi'
-        ? `भुगतान: ${tx.paymentMode.toUpperCase()}`
+        ? `भुगतान: ${tx.paymentMode === 'cash' ? 'कैश' : 'UPI'}`
         : lang === 'bn'
-        ? `পেমেন্ট: ${tx.paymentMode.toUpperCase()}`
+        ? `পেমেন্ট: ${tx.paymentMode === 'cash' ? 'নগদ' : 'UPI'}`
         : `Paid via ${tx.paymentMode.toUpperCase()}`;
 
     const headerTitle =
@@ -653,15 +658,30 @@ export const demoWhatsAppService = {
     lang: AppLang = 'en',
     shopName = 'Maa Annapurna Kirana Store'
   ): string {
+    const locUnit = (u: string) =>
+      lang === 'hi'
+        ? u === 'kg'
+          ? 'किलो'
+          : u === 'litre'
+          ? 'लीटर'
+          : 'पैकेट'
+        : lang === 'bn'
+        ? u === 'kg'
+          ? 'কেজি'
+          : u === 'litre'
+          ? 'লিটার'
+          : 'প্যাকেট'
+        : u;
+    const leftWord = lang === 'hi' ? 'बाकी' : lang === 'bn' ? 'বাকি' : 'left';
     const pending = restockList.filter((r) => !r.ordered);
     const lines: string[] = [];
     if (pending.length > 0) {
       pending.forEach((item, idx) => {
-        lines.push(`${idx + 1}. ${item.displayName?.[lang] ?? item.productName} — ${item.quantityToOrder} ${item.unit}`);
+        lines.push(`${idx + 1}. ${item.displayName?.[lang] ?? item.productName} — ${item.quantityToOrder} ${locUnit(item.unit)}`);
       });
     } else {
       lowStockProducts.forEach((p, idx) => {
-        lines.push(`${idx + 1}. ${p.displayName?.[lang] ?? p.name} (${p.stock} ${p.unit} left)`);
+        lines.push(`${idx + 1}. ${p.displayName?.[lang] ?? p.name} (${p.stock} ${locUnit(p.unit)} ${leftWord})`);
       });
     }
     const title =

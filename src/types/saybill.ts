@@ -74,6 +74,7 @@ export interface Transaction {
   udhaarAdded?: number;
   previousUdhaar?: number;
   updatedUdhaar?: number;
+  overpayment?: number;
   restockNotes?: string[];
   createdAt: string;
   inputSource: 'mic' | 'wispr_or_text' | 'quick_sample' | 'manual';
