@@ -37,6 +37,7 @@ export const INDIC_WORD_MAP: Record<string, string> = {
   पांच: '5',
   पाँच: '5',
   छह: '6',
+  छै: '6',
   सात: '7',
   आठ: '8',
   नौ: '9',
@@ -50,6 +51,12 @@ export const INDIC_WORD_MAP: Record<string, string> = {
   केजी: 'kg',
   लीटर: 'litre',
   पैकेट: 'packet',
+  बोतल: 'bottle',
+  यूपीआई: 'upi',
+  'यू पी आई': 'upi',
+  ऑनलाइन: 'online',
+  नकद: 'cash',
+  'कोल्ड ड्रिंक': 'cold drink',
   चीनी: 'chini',
   शक्कर: 'sugar',
   सरसों: 'sarson',
@@ -106,6 +113,7 @@ export const INDIC_WORD_MAP: Record<string, string> = {
   // Bengali script
   এক: '1',
   দুই: '2',
+  দু: '2',
   তিন: '3',
   চার: '4',
   পাঁচ: '5',
@@ -124,6 +132,11 @@ export const INDIC_WORD_MAP: Record<string, string> = {
   কিলো: 'kg',
   লিটার: 'litre',
   প্যাকেট: 'packet',
+  বোতল: 'bottle',
+  ইউপিআই: 'upi',
+  ক্যাশ: 'cash',
+  নগদ: 'cash',
+  'কোল্ড ড্রিংক': 'cold drink',
   চিনি: 'chini',
   সরষের: 'shorsher',
   সরিষার: 'shorsher',
@@ -272,6 +285,7 @@ export const UNIT_SYNONYMS: Record<string, UnitMapping> = {
   pc: { unit: 'packet', multiplier: 1 },
   pcs: { unit: 'packet', multiplier: 1 },
   bottle: { unit: 'packet', multiplier: 1 },
+  bottles: { unit: 'packet', multiplier: 1 },
   botal: { unit: 'packet', multiplier: 1 },
   bar: { unit: 'packet', multiplier: 1 },
   bars: { unit: 'packet', multiplier: 1 },
@@ -313,7 +327,7 @@ export const PHONETIC_REPLACEMENTS: Array<[RegExp, string]> = [
 
 export const PAYMENT_KEYWORDS = {
   udhaar: ['udhaar', 'udhar', 'udhr', 'dhaar', 'dhar', 'dar', 'baaki', 'baki', 'khata', 'khate', 'credit', 'hisaab', 'hisab'],
-  upi: ['upi', 'gpay', 'google pay', 'phonepe', 'paytm', 'qr', 'online'],
+  upi: ['upi', 'gpay', 'google pay', 'phonepe', 'phone pe', 'paytm', 'qr', 'online'],
   cash: ['cash', 'nakad', 'nagad'],
 };
 
@@ -401,6 +415,24 @@ export function normalizeMultilingualText(input: string): string {
 
   for (const [pattern, replacement] of PHONETIC_REPLACEMENTS) {
     text = text.replace(pattern, replacement);
+  }
+
+  // Normalize spoken English/Hinglish/Bengali number words to digits before splitting
+  const SPOKEN_NUMBER_REPLACEMENTS: Array<[RegExp, string]> = [
+    [/\b(one|ek|ak)\b/gi, '1'],
+    [/\b(two|dui)\b/gi, '2'],
+    [/(?<!\bde\s)\bdo\b/gi, '2'],
+    [/\b(three|teen|tin)\b/gi, '3'],
+    [/\b(four|char|chaar)\b/gi, '4'],
+    [/\b(five|panch|paanch)\b/gi, '5'],
+    [/\b(six|chhe|choy)\b/gi, '6'],
+    [/\b(seven|saat|sat)\b/gi, '7'],
+    [/\b(eight|aath|aat)\b/gi, '8'],
+    [/\b(nine|nau|noy)\b/gi, '9'],
+    [/\b(ten|das|dosh)\b/gi, '10'],
+  ];
+  for (const [pattern, digit] of SPOKEN_NUMBER_REPLACEMENTS) {
+    text = text.replace(pattern, digit);
   }
 
   return text.replace(/\s+/g, ' ').trim();

@@ -355,7 +355,8 @@ function getHonorificRegexPart(): string {
 
 function extractCustomerFromClause(
   segment: string,
-  customers: Customer[]
+  customers: Customer[],
+  products: Product[] = []
 ): { customerName: string; matchedCustomer?: Customer; remaining: string; hadKhataCue?: boolean } {
   const trimmed = segment.trim();
   const hPart = getHonorificRegexPart();
@@ -454,6 +455,41 @@ function extractCustomerFromClause(
       matchedCustomer: matched,
       remaining: forMatch[2].trim(),
     };
+  }
+
+  // 7. Leading words before the first quantity, unit, or known product (e.g. "अमित 5 किलो...", "राजू भाई 3 पैकेट...")
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  let splitIdx = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i].replace(/[,.;:!?।]/g, '').toLowerCase();
+    if (!tok) break;
+    if (
+      /^\d+(?:\.\d+)?$/.test(tok) ||
+      /^\d+(?:\.\d+)?[a-z]+$/.test(tok) ||
+      NUMBER_WORDS[tok] !== undefined ||
+      UNIT_SYNONYMS[tok] !== undefined ||
+      NON_CUSTOMER_WORDS.has(tok) ||
+      findMatchingProducts(tok, products).length > 0
+    ) {
+      break;
+    }
+    splitIdx = i + 1;
+  }
+  if (splitIdx >= 1 && splitIdx <= 3 && splitIdx < tokens.length) {
+    const rawCandidate = tokens
+      .slice(0, splitIdx)
+      .join(' ')
+      .replace(/[,.;:!?।]+$/g, '')
+      .replace(/\s+(ko|ka|ki|ke|ne|er|r)$/i, '')
+      .trim();
+    if (rawCandidate.length >= 2 && !NON_CUSTOMER_WORDS.has(rawCandidate.toLowerCase())) {
+      const matched = matchCustomer(rawCandidate, customers);
+      return {
+        customerName: matched ? matched.name : titleCase(rawCandidate),
+        matchedCustomer: matched,
+        remaining: tokens.slice(splitIdx).join(' ').trim(),
+      };
+    }
   }
 
   return { customerName: 'Walk-in Customer', remaining: trimmed };
@@ -672,13 +708,19 @@ export function parseVoiceCommand(
     });
   }
 
-  // Detect payment mode BEFORE stripping customer/khata cues
+  // Detect payment mode & strip trailing "कैसे" (STT mishearing of "कैश") BEFORE customer/item extraction
   let paymentMode: PaymentMode = 'cash';
+  const hasTrailingKaise = /(?:^|\s)कैसे[?!.,।]*$/i.test(workingText);
+  if (hasTrailingKaise) {
+    workingText = workingText.replace(/(?:^|\s)कैसे[?!.,।]*$/i, '').trim();
+  }
   const normWorking = normalizeMultilingualText(workingText);
   if (PAYMENT_KEYWORDS.udhaar.some((k) => new RegExp(`\\b${k}\\b`, 'i').test(normWorking))) {
     paymentMode = 'udhaar';
-  } else if (PAYMENT_KEYWORDS.upi.some((k) => new RegExp(`\\b${k}\\b`, 'i').test(normWorking))) {
+  } else if (PAYMENT_KEYWORDS.upi.some((k) => new RegExp(`\\b${escapeRegExp(k)}\\b`, 'i').test(normWorking))) {
     paymentMode = 'upi';
+  } else if (hasTrailingKaise || PAYMENT_KEYWORDS.cash.some((k) => new RegExp(`\\b${k}\\b`, 'i').test(normWorking))) {
+    paymentMode = 'cash';
   }
 
   // Normalize Indic scripts & phonetic aliases before customer & item extraction
@@ -687,7 +729,8 @@ export function parseVoiceCommand(
   // Extract customer name BEFORE stripping khata/udhaar tail phrases
   const { customerName, matchedCustomer, remaining, hadKhataCue } = extractCustomerFromClause(
     normForCustomerAndItems,
-    customers
+    customers,
+    products
   );
   if (hadKhataCue) {
     paymentMode = 'udhaar';
@@ -779,7 +822,7 @@ export function parseVoiceCommand(
   // Strip payment command clauses & Hindi/Bengali postpositions from remaining item text
   const cleanedRemaining = workingRemaining
     .replace(
-      /(?:,|\band\b|\baur\b|\bar\b|\.)*\s*(?:add\s+(?:it|this|bill)\s+(?:to|in|into)|put\s+(?:it|this)\s+(?:to|in|on)|likh\s*do|likho|lekho|mein\s+likho|baki\s+te\s+lekho|in|by|via|on)?\s*\b(?:udhaar|udhar|udhr|dhaar|dhar|dar|baaki|baki|khata|khate|credit|upi|gpay|phonepe|paytm|cash)\b(?:\s+mein|\s+te|\s+account|\s+likho|\s+lekho)?\.?/gi,
+      /(?:,|\band\b|\baur\b|\bar\b|\.)*\s*(?:add\s+(?:it|this|bill)\s+(?:to|in|into)|put\s+(?:it|this)\s+(?:to|in|on)|likh\s*do|likho|lekho|mein\s+likho|baki\s+te\s+lekho|in|by|via|on)?\s*\b(?:udhaar|udhar|udhr|dhaar|dhar|dar|baaki|baki|khata|khate|credit|upi|online|gpay|google\s*pay|phonepe|phone\s*pe|paytm|qr|cash|nakad|nagad)\b(?:\s+mein|\s+te|\s+account|\s+likho|\s+lekho)?\.?/gi,
       ''
     )
     .replace(FILLER_VERBS_PATTERN, ' ')
@@ -787,9 +830,36 @@ export function parseVoiceCommand(
     .replace(/[.?।]+$/g, '')
     .trim();
 
-  // Split remaining items by comma, "and", "aur", "ar", "ebong", "+"
+  // Split remaining items by comma, "and", "aur", "ar", "ebong", "+", AND subsequent "<qty> <unit>" boundaries
+  const unitBoundaryPart = Object.keys(UNIT_SYNONYMS)
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join('|');
+  const qtyUnitStartRegex = new RegExp(
+    `(?:(?:\\d+(?:\\.\\d+)?|half|aadha|dedh|dhai|pao|paav)\\s*(?:${unitBoundaryPart})|\\d+(?:\\.\\d+)?(?:${unitBoundaryPart}))\\b`,
+    'gi'
+  );
+
+  const splitByQtyUnitBoundaries = (seg: string): string[] => {
+    const matches = Array.from(seg.matchAll(qtyUnitStartRegex));
+    if (matches.length <= 1) return [seg];
+    const parts: string[] = [];
+    let start = 0;
+    for (let i = 1; i < matches.length; i++) {
+      const idx = matches[i].index ?? 0;
+      if (idx > start) {
+        parts.push(seg.slice(start, idx).trim());
+        start = idx;
+      }
+    }
+    const tail = seg.slice(start).trim();
+    if (tail) parts.push(tail);
+    return parts.filter(Boolean);
+  };
+
   const rawClauses = cleanedRemaining
     .split(/\s*(?:,|\band\b|\baur\b|\bar\b|\bebong\b|&|\+)\s*/i)
+    .flatMap((seg) => splitByQtyUnitBoundaries(seg.trim()))
     .map((c) => c.trim())
     .filter(Boolean);
 

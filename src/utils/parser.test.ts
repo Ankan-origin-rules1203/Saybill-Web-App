@@ -342,4 +342,54 @@ if (r35.kind === 'bill') {
   assert.equal(r35.items[0].quantity, 3);
 }
 
+// 36. Spoken number words + no-comma multi-item + leading customer + trailing "कैसे" (cash)
+const r36 = parseVoiceCommand(
+  'अमित पांच किलो आटा एक किलो दाल एक पैकेट नमक कैसे',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r36.kind, 'bill');
+if (r36.kind === 'bill') {
+  assert.equal(r36.customerName, 'अमित');
+  assert.equal(r36.paymentMode, 'cash');
+  assert.equal(r36.items.length, 3);
+  assert.equal(r36.items[0].product?.id, 'p8');
+  assert.equal(r36.items[0].quantity, 5);
+  assert.equal(r36.items[1].product?.id, 'p6');
+  assert.equal(r36.items[1].quantity, 1);
+  assert.equal(r36.items[2].product?.id, 'p4');
+  assert.equal(r36.items[2].quantity, 1);
+}
+
+// 37. Leading customer "राजू भाई" + bottle unit + Cold Drink + online/UPI
+const r37 = parseVoiceCommand(
+  'राजू भाई 2 बोतल कोल्ड ड्रिंक ऑनलाइन',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r37.kind, 'bill');
+if (r37.kind === 'bill') {
+  assert.equal(r37.customerName, 'राजू भाई');
+  assert.equal(r37.paymentMode, 'upi');
+  assert.equal(r37.items.length, 1);
+  assert.equal(r37.items[0].product?.id, 'p18');
+  assert.equal(r37.items[0].quantity, 2);
+}
+
+// 38. Bengali spoken numbers + no-comma multi-item + ইউপিআই
+const r38 = parseVoiceCommand(
+  'দু কেজি চিনি তিন প্যাকেট বিস্কুট ইউপিআই',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r38.kind, 'bill');
+if (r38.kind === 'bill') {
+  assert.equal(r38.paymentMode, 'upi');
+  assert.equal(r38.items.length, 2);
+  assert.equal(r38.items[0].product?.id, 'p1');
+  assert.equal(r38.items[0].quantity, 2);
+  assert.equal(r38.items[1].product?.id, 'p3');
+  assert.equal(r38.items[1].quantity, 3);
+}
+
 console.log('ALL_PARSER_TESTS_PASSED');
