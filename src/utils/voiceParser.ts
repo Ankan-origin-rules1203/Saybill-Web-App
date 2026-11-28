@@ -499,9 +499,16 @@ function isGarbledOrNoisy(rawText: string, confidence?: number): boolean {
   const t = rawText.trim();
   if (!t || t.length < 2) return true;
   if (/^(\[noise\]|\.{2,}|hmm+|uh+|umm+)$/i.test(t)) return true;
-  // Chrome Web Speech API often reports 0 or 0.5-0.75 on valid Hinglish speech.
-  // Only flag noise when confidence is explicitly reported between (0, 0.45).
-  if (confidence !== undefined && confidence > 0 && confidence < 0.45) return true;
+  if (/\b(uh+|umm+|mumble)\b/i.test(t) && confidence !== undefined && confidence > 0 && confidence < 0.45) {
+    return true;
+  }
+  // If Web Speech API distinguished meaningful words or numbers, always accept the transcript.
+  const wordCount = t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const hasDigit = /\d/.test(t);
+  if (wordCount >= 2 || hasDigit) return false;
+  // Only flag noise when the transcript is a single unclear token with very low confidence or no letters.
+  if (wordCount === 0) return true;
+  if (confidence !== undefined && confidence > 0 && confidence < 0.22) return true;
   return false;
 }
 
