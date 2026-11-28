@@ -324,4 +324,22 @@ if (r33.kind === 'bill') {
 assert.equal(parseVoiceCommand('galti ho gayi undo', INITIAL_PRODUCTS, INITIAL_CUSTOMERS).kind, 'undo');
 assert.equal(parseVoiceCommand('ভুল হয়েছে', INITIAL_PRODUCTS, INITIAL_CUSTOMERS).kind, 'undo');
 
+// 34. Biscuit, Maggi, Bread with Indic digits & Hindi/Bengali aliases
+const r34 = parseVoiceCommand('२ पैकेट बिस्किट और १ मैगी', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r34.kind, 'bill');
+if (r34.kind === 'bill') {
+  assert.equal(r34.items.length, 2);
+  assert.equal(r34.items[0].product?.id, 'p3');
+  assert.equal(r34.items[0].quantity, 2);
+  assert.equal(r34.items[1].product?.id, 'p16');
+  assert.equal(r34.items[1].quantity, 1);
+}
+
+const r35 = parseVoiceCommand('৩ প্যাকেট পাউরুটি', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r35.kind, 'bill');
+if (r35.kind === 'bill') {
+  assert.equal(r35.items[0].product?.id, 'p17');
+  assert.equal(r35.items[0].quantity, 3);
+}
+
 console.log('ALL_PARSER_TESTS_PASSED');

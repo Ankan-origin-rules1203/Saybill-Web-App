@@ -258,15 +258,15 @@ export function App() {
     const normalizedForReply = normalizeMultilingualText(rawText);
 
     const isConfirmVoice =
-      /^(confirm|confirmed|yes|yeah|yep|ok|okay|save|done|haan|ha|han|ji|theek hai|thik hai|thik ache|karo|kar do|save kar do|karein|ho gaya|হ্যাঁ|হাঁ|ঠিক আছে|কনফার্ম|করে দাও|লিখে দাও|সেভ করো|সেভ|করো|हाँ|हां|ठीक है|कर दो|कन्फर्म|करो|सेव)$/i.test(
+      /^(confirm|confirmed|yes|yeah|yep|ok|okay|save|done|haan|ha|han|ji|theek hai|thik hai|thik ache|sahi hai|karo|kar do|save kar do|karein|ho gaya|likh do|হ্যাঁ|হ্যা|হাঁ|ঠিক আছে|কনফার্ম|করে দাও|লিখে দাও|সেভ করো|সেভ|করো|ওকে|कन्फर्म|हाँ|हां|ठीक है|सही है|कर दो|लिख दो|ओके|सेव|करो)$/i.test(
         trimmedLower
       );
     const hasNegationOrCancel =
-      /(?:^|\s)(?:no|not|nope|cancel|nahi|na|naa|mat karo|band karo|বাদ দাও|না|ক্যানসেল|ভুল|नहीं|कैंसल|रद्द)(?=$|\s|[?!.,।])/i.test(
+      /(?:^|\s)(?:no|not|nope|cancel|nahi|na|naa|mat karo|band karo|বাদ দাও|বাতিল|না|করো না|ক্যানসেল|ভুল|नहीं|मत करो|कैंसल|रद्द)(?=$|\s|[?!.,।])/i.test(
         rawText.trim()
       );
     const isCancelVoice =
-      /^(cancel|no|not|nope|nahi|na|naa|mat karo|band karo|বাদ দাও|না|ক্যানসেল|ভুল|नहीं|कैंसल|रद्द)$/i.test(
+      /^(cancel|no|not|nope|nahi|na|naa|mat karo|band karo|বাদ দাও|বাতিল|না|করো না|ক্যানসেল|ভুল|नहीं|मत करो|कैंसल|रद्द)$/i.test(
         trimmedLower
       );
 

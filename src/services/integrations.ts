@@ -52,8 +52,19 @@ export const storageService = {
       if (!Array.isArray(parsed.products) || !Array.isArray(parsed.customers)) {
         return this.reset();
       }
+      const mergedProducts = parsed.products.map((existing) => {
+        const def = INITIAL_PRODUCTS.find((p) => p.id === existing.id);
+        if (!def) return existing;
+        const mergedAliases = Array.from(new Set([...(existing.aliases ?? []), ...def.aliases]));
+        return { ...existing, aliases: mergedAliases, displayName: existing.displayName ?? def.displayName };
+      });
+      for (const def of INITIAL_PRODUCTS) {
+        if (!mergedProducts.some((p) => p.id === def.id)) {
+          mergedProducts.push(def);
+        }
+      }
       return {
-        products: parsed.products,
+        products: mergedProducts,
         customers: parsed.customers,
         transactions: Array.isArray(parsed.transactions) ? parsed.transactions : INITIAL_TRANSACTIONS,
         restockList: Array.isArray(parsed.restockList) ? parsed.restockList : INITIAL_RESTOCK_LIST,
