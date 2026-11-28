@@ -79,6 +79,14 @@ export function App() {
   );
   const [lastAiError, setLastAiError] = useState<string | null>(null);
   const [autoListenTrigger, setAutoListenTrigger] = useState<number>(0);
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    products: Product[];
+    customers: Customer[];
+    transactions: Transaction[];
+    restockList: RestockItem[];
+  } | null>(null);
+  const [toastCanUndo, setToastCanUndo] = useState<boolean>(false);
+  const toastTimerRef = useMemo(() => ({ current: 0 as ReturnType<typeof setTimeout> | number }), []);
 
   // Demo Modals state
   const [waModalData, setWaModalData] = useState<{ tx: Transaction; customer?: Customer } | null>(
@@ -104,9 +112,50 @@ export function App() {
     });
   }, [products, customers, transactions, restockList, languageMode, recognitionLocale, audioEnabled]);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, withUndo = false) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current as ReturnType<typeof setTimeout>);
     setToast(msg);
-    setTimeout(() => setToast(null), 2600);
+    setToastCanUndo(withUndo);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      setToastCanUndo(false);
+    }, withUndo ? 5000 : 2800);
+  };
+
+  const captureUndoSnapshot = () => {
+    setUndoSnapshot({
+      products: products.map((p) => ({ ...p })),
+      customers: customers.map((c) => ({ ...c })),
+      transactions: transactions.map((t) => ({ ...t })),
+      restockList: restockList.map((r) => ({ ...r })),
+    });
+  };
+
+  const handleUndoLastAction = () => {
+    if (!undoSnapshot) {
+      showToast(
+        activeLang === 'hi'
+          ? 'वापस लेने के लिए कुछ नहीं है'
+          : activeLang === 'bn'
+          ? 'ফিরিয়ে নেওয়ার মতো কিছু নেই'
+          : 'Nothing to undo'
+      );
+      return;
+    }
+    setProducts(undoSnapshot.products);
+    setCustomers(undoSnapshot.customers);
+    setTransactions(undoSnapshot.transactions);
+    setRestockList(undoSnapshot.restockList);
+    setUndoSnapshot(null);
+    setActiveCard(null);
+    const undoneMsg =
+      activeLang === 'hi'
+        ? 'पिछला बदलाव वापस ले लिया गया'
+        : activeLang === 'bn'
+        ? 'শেষ কাজটি ফিরিয়ে নেওয়া হয়েছে'
+        : 'Undid last action';
+    showToast(undoneMsg, false);
+    speak(undoneMsg, false, recognitionLocale);
   };
 
   const speak = (
@@ -478,6 +527,7 @@ export function App() {
           matchedCustomerId: parsed.matchedCustomerId,
           isNewCustomer: parsed.isNewCustomer,
           paymentMode: parsed.paymentMode,
+          cashPaid: parsed.cashPaid,
           items: parsed.items,
           restockMentions: parsed.restockMentions,
           spokenReply: '',
@@ -560,6 +610,11 @@ export function App() {
           spokenReply: reply.text,
         });
         speak(reply, false, effectiveLocale);
+        break;
+      }
+
+      case 'undo': {
+        handleUndoLastAction();
         break;
       }
 
@@ -702,6 +757,7 @@ export function App() {
   };
 
   const handleConfirmBill = (draft: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>) => {
+    captureUndoSnapshot();
     const billItems: BillItem[] = draft.items
       .filter((i) => i.product && i.quantity !== null)
       .map((i) => ({
@@ -716,6 +772,12 @@ export function App() {
       }));
 
     const totalAmount = billItems.reduce((sum, i) => sum + i.lineTotal, 0);
+    const cashPaid =
+      draft.cashPaid && draft.cashPaid > 0 && draft.paymentMode === 'udhaar'
+        ? Math.min(draft.cashPaid, totalAmount)
+        : 0;
+    const udhaarDelta =
+      draft.paymentMode === 'udhaar' ? Math.max(0, totalAmount - cashPaid) : 0;
 
     // 1. Update or auto-create customer profile
     let targetCustomer = customers.find(
@@ -732,7 +794,7 @@ export function App() {
           id: `c-${Date.now()}`,
           name: draft.customerName,
           phone: 'Added via Voice',
-          udhaarBalance: draft.paymentMode === 'udhaar' ? totalAmount : 0,
+          udhaarBalance: udhaarDelta,
           lastActivityAt: new Date().toISOString(),
         };
         previousUdhaar = 0;
@@ -743,7 +805,7 @@ export function App() {
         previousUdhaar = targetCustomer.udhaarBalance;
         updatedUdhaar =
           draft.paymentMode === 'udhaar'
-            ? targetCustomer.udhaarBalance + totalAmount
+            ? targetCustomer.udhaarBalance + udhaarDelta
             : targetCustomer.udhaarBalance;
         const targetId = targetCustomer.id;
         setCustomers((prev) =>
@@ -811,6 +873,8 @@ export function App() {
       paymentMode: draft.paymentMode,
       items: billItems,
       totalAmount,
+      cashPaid: cashPaid > 0 ? cashPaid : undefined,
+      udhaarAdded: draft.paymentMode === 'udhaar' ? udhaarDelta : undefined,
       previousUdhaar,
       updatedUdhaar: draft.paymentMode === 'udhaar' ? updatedUdhaar : undefined,
       restockNotes: draft.restockMentions,
@@ -835,7 +899,7 @@ export function App() {
       spokenReply: confirmedReply.text,
     });
     speak(confirmedReply);
-    showToast(`Saved ${tx.receiptNumber} (₹${tx.totalAmount})`);
+    showToast(`Saved ${tx.receiptNumber} (₹${tx.totalAmount})`, true);
   };
 
   const handleLogRepayment = (
@@ -895,7 +959,7 @@ export function App() {
       transaction: tx,
       spokenReply: reply.text,
     });
-    showToast(`Logged ₹${amount} repayment for ${target.name}`);
+    showToast(`Logged ₹${amount} repayment for ${target.name}`, true);
   };
 
   const handleConfirmDirectUdhaar = (
@@ -905,6 +969,7 @@ export function App() {
     customerId?: string,
     inputSource: Transaction['inputSource'] = 'mic'
   ) => {
+    captureUndoSnapshot();
     let target = customers.find(
       (c) =>
         (customerId && c.id === customerId) ||
@@ -974,7 +1039,7 @@ export function App() {
       transaction: tx,
       spokenReply: reply.text,
     });
-    showToast(`Added ₹${amount} udhaar to ${target.name}`);
+    showToast(`Added ₹${amount} udhaar to ${target.name}`, true);
   };
 
   const handleConfirmRestock = (
@@ -1081,10 +1146,19 @@ export function App() {
           </div>
         </header>
 
-        {/* Toast Notification */}
+        {/* Toast Notification with 1-Tap Undo */}
         {toast && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 max-w-[90%] rounded-2xl bg-[#14532D] px-4 py-2 text-center text-xs font-bold text-white shadow-lg">
-            {toast}
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 max-w-[92%] rounded-2xl bg-[#14532D] px-4 py-2 text-xs font-bold text-white shadow-lg flex items-center gap-2.5">
+            <span>{toast}</span>
+            {toastCanUndo && undoSnapshot && (
+              <button
+                type="button"
+                onClick={handleUndoLastAction}
+                className="rounded-xl bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#14532D] active:scale-95 shrink-0"
+              >
+                {t.header.undo}
+              </button>
+            )}
           </div>
         )}
 

@@ -70,6 +70,8 @@ export interface Transaction {
   paymentMode: PaymentMode;
   items: BillItem[];
   totalAmount: number;
+  cashPaid?: number;
+  udhaarAdded?: number;
   previousUdhaar?: number;
   updatedUdhaar?: number;
   restockNotes?: string[];
@@ -117,6 +119,7 @@ export type ParsedCommandResult =
       matchedCustomerId?: string;
       isNewCustomer: boolean;
       paymentMode: PaymentMode;
+      cashPaid?: number;
       items: DraftBillItem[];
       restockMentions: string[];
     }
@@ -163,6 +166,10 @@ export type ParsedCommandResult =
       quantity: number | null;
       unit: UnitType;
       ambiguousMatches?: Product[];
+    }
+  | {
+      kind: 'undo';
+      rawText: string;
     }
   | {
       kind: 'unknown';

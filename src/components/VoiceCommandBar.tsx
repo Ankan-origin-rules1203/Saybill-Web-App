@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Keyboard,
   Mic,
   MicOff,
   Send,
@@ -211,19 +210,19 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
     let finalConfidence = 0.92;
 
     rec.onresult = (event) => {
-      let interim = '';
+      let liveTranscript = '';
       for (let i = 0; i < event.results.length; i++) {
         const res = event.results[i][0];
         if (res) {
-          interim = res.transcript;
-          finalTranscript = res.transcript;
-          if (typeof res.confidence === 'number') {
+          liveTranscript += (liveTranscript ? ' ' : '') + res.transcript;
+          if (typeof res.confidence === 'number' && res.confidence > 0) {
             finalConfidence = res.confidence;
           }
         }
       }
-      setInterimText(interim);
-      setInputText(interim);
+      finalTranscript = liveTranscript;
+      setInterimText(liveTranscript);
+      setInputText(liveTranscript);
     };
 
     rec.onerror = (event) => {
@@ -262,7 +261,7 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
       isListeningRef.current = false;
       setIsListening(false);
       if (!silentOnFailure) {
-        setMicError('Could not start microphone. Use Wispr Flow dictation or Quick-Test Samples.');
+        setMicError('Could not start microphone. Type a command or use Quick-Test Samples.');
       }
     }
   };
@@ -379,15 +378,15 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
         ))}
       </div>
 
-      {/* Status strip + Mic Locale Switcher + Wispr Flow Ready + Quick Samples */}
+      {/* Status strip + Voice Ready + Quick Samples */}
       <div className="flex items-center justify-between gap-1.5 mb-1.5 px-0.5">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <span
-            title={t.wisprTooltip}
+            title={t.voiceTooltip}
             className="shrink-0 inline-flex items-center gap-1 rounded-full bg-stone-100 border border-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-700 cursor-help"
           >
-            <Keyboard className="w-3 h-3 text-[#15803D]" />
-            {t.wisprReady}
+            <Mic className="w-3 h-3 text-[#15803D]" />
+            {t.voiceReady}
           </span>
           <span className="truncate text-[11px] font-medium text-stone-500">
             {isParsing
@@ -435,7 +434,7 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
               }
             }}
             placeholder={clarificationHint ? t.clarifyPlaceholder : t.placeholder}
-            aria-label="Voice or Wispr Flow command input"
+            aria-label="Voice or text command input"
             className="w-full rounded-2xl border-2 border-[#D4DDD6] bg-[#FAF8F4] pl-3.5 pr-11 py-2.5 text-base text-[#1A241E] placeholder:text-stone-400 focus:border-[#15803D] focus:bg-white focus:outline-none"
           />
           <button

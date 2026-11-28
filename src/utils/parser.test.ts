@@ -291,4 +291,37 @@ assert.equal(r29.kind, 'low_stock_query');
 const r30 = parseVoiceCommand('কম স্টক কি কি আছে?', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
 assert.equal(r30.kind, 'low_stock_query');
 
+// 31. Indian fractional units (aadha, paav, dedh, dhai)
+const r31 = parseVoiceCommand('aadha kg sugar aur dedh litre mustard oil', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r31.kind, 'bill');
+if (r31.kind === 'bill') {
+  assert.equal(r31.items[0].quantity, 0.5);
+  assert.equal(r31.items[1].quantity, 1.5);
+}
+
+const r32 = parseVoiceCommand('পোয়া কেজি ডাল', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(r32.kind, 'bill');
+if (r32.kind === 'bill') {
+  assert.equal(r32.items[0].quantity, 0.25);
+}
+
+// 32. Split / mixed payment: "Ramesh uncle 2 kg sugar, 50 cash diya, baaki udhaar"
+const r33 = parseVoiceCommand(
+  'Ramesh uncle 2 kg sugar, 50 cash diya, baaki udhaar',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(r33.kind, 'bill');
+if (r33.kind === 'bill') {
+  assert.equal(r33.customerName, 'Ramesh Uncle');
+  assert.equal(r33.paymentMode, 'udhaar');
+  assert.equal(r33.cashPaid, 50);
+  assert.equal(r33.items.length, 1);
+  assert.equal(r33.items[0].product?.id, 'p1');
+}
+
+// 33. Voice undo triggers
+assert.equal(parseVoiceCommand('galti ho gayi undo', INITIAL_PRODUCTS, INITIAL_CUSTOMERS).kind, 'undo');
+assert.equal(parseVoiceCommand('ভুল হয়েছে', INITIAL_PRODUCTS, INITIAL_CUSTOMERS).kind, 'undo');
+
 console.log('ALL_PARSER_TESTS_PASSED');

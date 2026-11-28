@@ -53,6 +53,7 @@ export interface TranslationBundle {
     reset: string;
     aiConnected: string;
     localMode: string;
+    undo: string;
   };
   tabs: {
     dashboard: string;
@@ -103,8 +104,8 @@ export interface TranslationBundle {
     itemLabel: string;
   };
   voiceBar: {
-    wisprReady: string;
-    wisprTooltip: string;
+    voiceReady: string;
+    voiceTooltip: string;
     placeholder: string;
     clarifyPlaceholder: string;
     listening: string;
@@ -220,6 +221,7 @@ export interface TranslationBundle {
     tomorrowsWholesaleTitle: string;
     tomorrowsWholesaleDesc: string;
     allStockedEmpty: string;
+    sendRestockWhatsApp: string;
     orderLabel: string;
     autoLowStock: string;
     addedByVoice: string;
@@ -269,6 +271,9 @@ export interface TranslationBundle {
     languageSectionTitle: string;
     resetDemoButton: string;
     resetDemoHint: string;
+    confirmResetPrompt: string;
+    confirmResetBtn: string;
+    cancelResetBtn: string;
   };
 }
 
@@ -279,6 +284,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       reset: 'Reset',
       aiConnected: 'AI',
       localMode: 'Local',
+      undo: 'Undo',
     },
     tabs: {
       dashboard: 'Dashboard',
@@ -299,7 +305,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       heroBadge: 'Voice-First Kirana Billing',
       heroTitle: 'Speak naturally in Hindi, Hinglish, Bengali or English',
       heroSubtitle:
-        'Try billing, udhaar check, cash repayment, or restock updates using the mic or Wispr Flow bar below.',
+        'Try billing, udhaar check, cash repayment, or restock updates using the mic or command bar below.',
       tryDemoLabel: 'Try Flagship Demo Command',
       tryDemoText: '"Ramesh uncle, 2 kg sugar, 1L mustard oil & 2 Parle-G → Udhaar"',
       tryDemoCommand:
@@ -331,10 +337,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       itemLabel: 'item',
     },
     voiceBar: {
-      wisprReady: 'Wispr Flow',
-      wisprTooltip:
-        'Click the command bar and dictate with Wispr Flow on your device, then press Enter to parse immediately.',
-      placeholder: 'Dictate via Wispr Flow or type command...',
+      voiceReady: 'Voice',
+      voiceTooltip: 'Tap the mic to speak, or type a command and press Enter.',
+      placeholder: 'Speak or type a command...',
       clarifyPlaceholder: 'Speak or type your answer (e.g. Confirm, 1, 2 kg)...',
       listening: 'Listening',
       hearing: 'Hearing',
@@ -347,9 +352,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
         'No Bengali voice on this browser — add a Gemini API key or test on mobile Chrome/Edge for native Bengali audio',
       noNativeHi:
         'No Hindi voice on this browser — add a Gemini API key or test on mobile Chrome/Edge for native Hindi audio',
-      micBlocked: 'Microphone permission denied. Type or use Wispr Flow / Quick-Test Samples.',
+      micBlocked: 'Microphone permission denied. Type below or use Quick-Test Samples.',
       micUnavailable:
-        'Browser Web Speech mic unavailable here. Focus the bar to dictate via Wispr Flow or use Quick-Test Samples.',
+        'Browser Web Speech mic unavailable here. Type below or use Quick-Test Samples.',
       confirmHint: 'Listening — say "Confirm" / "Haan" to save, or "Cancel"',
       sayOptionPrompt: 'Say "1" for {a} or "2" for {b}',
       howManyPrompt: 'How many {unit} of {name}?',
@@ -471,6 +476,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       tomorrowsWholesaleDesc:
         'Auto-populated from low-stock items & voice notes like "note mustard oil is running low" or "Add 5 kg loose dal to restock".',
       allStockedEmpty: 'All items stocked! No pending wholesale restock entries.',
+      sendRestockWhatsApp: 'Send Restock List on WhatsApp',
       orderLabel: 'Order',
       autoLowStock: 'Auto low-stock alert',
       addedByVoice: 'Added by voice',
@@ -521,6 +527,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       languageSectionTitle: 'App & Voice Language',
       resetDemoButton: 'Reset Demo Data',
       resetDemoHint: 'Clears saved data & shows language picker',
+      confirmResetPrompt: 'Reset all demo data?',
+      confirmResetBtn: 'Confirm',
+      cancelResetBtn: 'Cancel',
     },
   },
 
@@ -530,6 +539,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       reset: 'रीसेट',
       aiConnected: 'AI',
       localMode: 'लोकल',
+      undo: 'वापस लें',
     },
     tabs: {
       dashboard: 'डैशबोर्ड',
@@ -550,7 +560,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       heroBadge: 'वॉइस-फर्स्ट किराना बिलिंग',
       heroTitle: 'हिन्दी, हिंग्लिश, बांग्ला या अंग्रेज़ी में आराम से बोलें',
       heroSubtitle:
-        'नीचे माइक या Wispr Flow बार से बिल बनाना, उधार देखना, पेमेंट या स्टॉक अपडेट करना आज़माएं।',
+        'नीचे माइक या कमांड बार से बिल बनाना, उधार देखना, पेमेंट या स्टॉक अपडेट करना आज़माएं।',
       tryDemoLabel: 'सैंपल कमांड चलाएं',
       tryDemoText: '"रमेश अंकल, 2 किलो चीनी, 1 लीटर सरसों तेल और 2 पैकेट पारले-जी उधार में"',
       tryDemoCommand: 'रमेश अंकल, 2 किलो चीनी, 1 लीटर सरसों तेल और 2 पैकेट पारले-जी उधार में लिखो',
@@ -581,9 +591,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       itemLabel: 'सामान',
     },
     voiceBar: {
-      wisprReady: 'Wispr Flow',
-      wisprTooltip: 'बॉक्स पर क्लिक करें और Wispr Flow से बोलकर Enter दबाएं।',
-      placeholder: 'Wispr Flow से बोलें या टाइप करें...',
+      voiceReady: 'वॉइस',
+      voiceTooltip: 'माइक दबाकर बोलें, या नीचे टाइप करके Enter दबाएं।',
+      placeholder: 'बोलें या टाइप करें...',
       clarifyPlaceholder: 'बोलें या लिखें (जैसे हाँ, 1, 2 किलो)...',
       listening: 'सुन रहा हूँ',
       hearing: 'सुना',
@@ -595,7 +605,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       noNativeBn: 'इस ब्राउज़र में बांग्ला आवाज़ नहीं है — Gemini API कुंजी जोड़ें या मोबाइल Chrome/Edge पर सुनें',
       noNativeHi: 'इस ब्राउज़र में हिन्दी आवाज़ नहीं है — Gemini API कुंजी जोड़ें या मोबाइल Chrome/Edge पर सुनें',
       micBlocked: 'माइक की अनुमति नहीं है। टाइप करें या नीचे सैंपल दबाएं।',
-      micUnavailable: 'ब्राउज़र माइक उपलब्ध नहीं है। Wispr Flow या सैंपल उपयोग करें।',
+      micUnavailable: 'ब्राउज़र माइक उपलब्ध नहीं है। टाइप करें या सैंपल उपयोग करें।',
       confirmHint: 'सुन रहा हूँ — सेव करने के लिए "हाँ" / "कन्फर्म" बोलें या "नहीं"',
       sayOptionPrompt: '{a} के लिए "1" या {b} के लिए "2" बोलें',
       howManyPrompt: '{name} के कितने {unit}?',
@@ -715,6 +725,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       tomorrowsWholesaleTitle: 'कल की थोक रीस्टॉक लिस्ट',
       tomorrowsWholesaleDesc: 'कम स्टॉक वाले सामान और आवाज़ से दिए गए रीस्टॉक नोट यहाँ अपने-आप दिखते हैं।',
       allStockedEmpty: 'सब सामान पूरा है! कोई रीस्टॉक बाकी नहीं।',
+      sendRestockWhatsApp: 'WhatsApp पर रीस्टॉक लिस्ट भेजें',
       orderLabel: 'ऑर्डर',
       autoLowStock: 'कम स्टॉक अलर्ट',
       addedByVoice: 'आवाज़ से जोड़ा',
@@ -765,6 +776,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       languageSectionTitle: 'ऐप और वॉइस भाषा',
       resetDemoButton: 'डेमो डेटा रीसेट करें',
       resetDemoHint: 'सहेजा गया डेटा साफ़ करें और भाषा चुनें',
+      confirmResetPrompt: 'सारा डेमो डेटा रीसेट करें?',
+      confirmResetBtn: 'हाँ, रीसेट',
+      cancelResetBtn: 'नहीं',
     },
   },
 
@@ -774,6 +788,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       reset: 'রিসেট',
       aiConnected: 'AI',
       localMode: 'লোকাল',
+      undo: 'ফিরিয়ে নিন',
     },
     tabs: {
       dashboard: 'ড্যাশবোর্ড',
@@ -794,7 +809,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       heroBadge: 'ভয়েস-ফার্স্ট মুদিখানা বিলিং',
       heroTitle: 'বাংলা, হিন্দি, হিংলিশ বা ইংরেজিতে সহজে কথা বলুন',
       heroSubtitle:
-        'নিচের মাইক বা Wispr Flow বার দিয়ে বিল তৈরি, বাকি খাতা দেখা, জমা বা স্টক আপডেট করুন।',
+        'নিচের মাইক বা কমান্ড বার দিয়ে বিল তৈরি, বাকি খাতা দেখা, জমা বা স্টক আপডেট করুন।',
       tryDemoLabel: 'নমুনা কমান্ড চালিয়ে দেখুন',
       tryDemoText: '"রমেশ কাকু, দুই কেজি চিনি আর এক লিটার সরষের তেল, বাকিতে লেখো"',
       tryDemoCommand: 'রমেশ কাকু, ২ কেজি চিনি আর ১ লিটার সরষের তেল, বাকিতে লেখো',
@@ -825,9 +840,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       itemLabel: 'জিনিস',
     },
     voiceBar: {
-      wisprReady: 'Wispr Flow',
-      wisprTooltip: 'বক্সে ক্লিক করে Wispr Flow দিয়ে বলুন, তারপর Enter চাপুন।',
-      placeholder: 'Wispr Flow দিয়ে বলুন বা লিখুন...',
+      voiceReady: 'ভয়েস',
+      voiceTooltip: 'মাইকে ট্যাপ করে বলুন, অথবা টাইপ করে Enter চাপুন।',
+      placeholder: 'বলুন বা টাইপ করুন...',
       clarifyPlaceholder: 'বলুন বা লিখুন (যেমন হ্যাঁ, ১, ২ কেজি)...',
       listening: 'শুনছি',
       hearing: 'শুনেছি',
@@ -841,7 +856,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       noNativeHi:
         'এই ব্রাউজারে হিন্দি ভয়েস নেই — Gemini API কী দিন বা মোবাইল Chrome/Edge-এ শুনুন',
       micBlocked: 'মাইকের অনুমতি নেই। নিচে লিখুন বা নমুনা কমান্ড ট্যাপ করুন।',
-      micUnavailable: 'এই ব্রাউজারে মাইক নেই। Wispr Flow বা নমুনা ব্যবহার করুন।',
+      micUnavailable: 'এই ব্রাউজারে মাইক নেই। নিচে লিখুন বা নমুনা ব্যবহার করুন।',
       confirmHint: 'শুনছি — সেভ করতে "হ্যাঁ" / "ঠিক আছে" বলুন, অথবা "না"',
       sayOptionPrompt: '{a}-এর জন্য "১" অথবা {b}-এর জন্য "২" বলুন',
       howManyPrompt: '{name} কত {unit} লাগবে?',
@@ -961,6 +976,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       tomorrowsWholesaleTitle: 'কালকের পাইকারি রিস্টক লিস্ট',
       tomorrowsWholesaleDesc: 'কম স্টক থাকা মাল ও ভয়েসে বলা রিস্টক নোট এখানে স্বয়ংক্রিয়ভাবে যোগ হয়।',
       allStockedEmpty: 'সব মাল মজুত আছে! কোনো রিস্টক বাকি নেই।',
+      sendRestockWhatsApp: 'WhatsApp-এ রিস্টক তালিকা পাঠান',
       orderLabel: 'অর্ডার',
       autoLowStock: 'কম স্টক সতর্কতা',
       addedByVoice: 'ভয়েসে যোগ',
@@ -1011,6 +1027,9 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       languageSectionTitle: 'অ্যাপ ও ভয়েস ভাষা',
       resetDemoButton: 'ডেমো ডেটা রিসেট করুন',
       resetDemoHint: 'সেভ করা ডেটা মুছে ভাষা পিকার দেখান',
+      confirmResetPrompt: 'সব ডেমো ডেটা রিসেট করবেন?',
+      confirmResetBtn: 'হ্যাঁ, রিসেট',
+      cancelResetBtn: 'না',
     },
   },
 };

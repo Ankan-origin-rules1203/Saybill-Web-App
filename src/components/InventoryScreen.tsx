@@ -4,12 +4,14 @@ import {
   Check,
   ClipboardList,
   Edit2,
+  ExternalLink,
   Minus,
   Package,
   Plus,
   Search,
   Trash2,
 } from 'lucide-react';
+import { demoWhatsAppService } from '../services/integrations';
 import { AppLang, Product, RestockItem, UnitType } from '../types/saybill';
 import { TRANSLATIONS, getLocalizedName, getLocalizedUnit } from '../i18n/translations';
 
@@ -368,12 +370,31 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       ) : (
         /* RESTOCK LIST VIEW */
         <div className="space-y-3">
-          <div className="rounded-3xl bg-amber-50 border border-amber-200 p-4">
-            <h3 className="text-base font-extrabold text-amber-950 flex items-center gap-2">
-              <Package className="w-5 h-5 text-amber-700" />
-              {t.tomorrowsWholesaleTitle}
-            </h3>
-            <p className="text-xs text-amber-900 mt-1">{t.tomorrowsWholesaleDesc}</p>
+          <div className="rounded-3xl bg-amber-50 border border-amber-200 p-4 space-y-3">
+            <div>
+              <h3 className="text-base font-extrabold text-amber-950 flex items-center gap-2">
+                <Package className="w-5 h-5 text-amber-700" />
+                {t.tomorrowsWholesaleTitle}
+              </h3>
+              <p className="text-xs text-amber-900 mt-1">{t.tomorrowsWholesaleDesc}</p>
+            </div>
+            {(pendingRestock.length > 0 || products.some((p) => p.stock <= p.lowStockThreshold)) && (
+              <a
+                href={demoWhatsAppService.buildWaMeUrl(
+                  demoWhatsAppService.buildLowStockMessage(
+                    products.filter((p) => p.stock <= p.lowStockThreshold),
+                    restockList,
+                    lang
+                  )
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#15803D] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm active:scale-[0.98]"
+              >
+                <ExternalLink className="w-4 h-4" />
+                {t.sendRestockWhatsApp}
+              </a>
+            )}
           </div>
 
           {pendingRestock.length === 0 ? (

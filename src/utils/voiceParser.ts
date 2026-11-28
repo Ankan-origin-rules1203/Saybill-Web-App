@@ -485,6 +485,22 @@ export function parseVoiceCommand(
 
   const normalized = normalizeMultilingualText(rawText);
 
+  // 0. Check Voice Undo: "undo", "galti", "गलती", "wapas", "वापस", "ভুল হয়েছে"
+  const hasGroceryUnitsForUndo = Object.keys(UNIT_SYNONYMS).some((u) =>
+    new RegExp(`\\b${u}\\b`, 'i').test(normalized)
+  );
+  if (
+    !hasGroceryUnitsForUndo &&
+    /(?:^|\s)(?:undo|galti|wapas|revert|गलती|वापस|ভুল\s*হয়েছে|ভুল)(?=$|\s|[?!.,।])/i.test(
+      `${rawText} ${normalized}`
+    )
+  ) {
+    return {
+      kind: 'undo',
+      rawText,
+    };
+  }
+
   // 1. Check Udhaar Query: "Ramesh uncle ka baaki kitna hai?" / "Ramesh kaku r baki koto?"
   const hasAnyNumber = /\b\d+(?:\.\d+)?\b/.test(normalized);
   const isUdhaarQuery =
@@ -733,8 +749,35 @@ export function parseVoiceCommand(
     }
   }
 
+  // Detect split/mixed payments: e.g. "2 kg sugar, 50 cash diya, baaki udhaar"
+  let cashPaid: number | undefined;
+  let workingRemaining = remaining;
+  const splitNorm = normalizeMultilingualText(remaining);
+  const splitMatch = splitNorm.match(
+    /(?:,|\band\b|\baur\b|\bar\b|\.)*\s*\b(\d+(?:\.\d+)?)\s*(?:rupees|rupaye|rs|taka)?\s*(?:cash|nagad)\s*(?:diya|diye|paid|de\s*diya|dilo|diyeche|diyechen)?/i
+  );
+  if (
+    splitMatch &&
+    (PAYMENT_KEYWORDS.udhaar.some((k) => splitNorm.includes(k)) || /\b(baaki|baki)\b/i.test(splitNorm))
+  ) {
+    const amt = parseFloat(splitMatch[1]);
+    if (amt > 0) {
+      cashPaid = amt;
+      const escAmt = escapeRegExp(splitMatch[1]);
+      workingRemaining = workingRemaining
+        .replace(
+          new RegExp(
+            `(?:,|\\band\\b|\\baur\\b|\\bar\\b|\\.)*\\s*${escAmt}\\s*(?:rupees|rupaye|rs|taka|₹|रुपए|रुपये|টাকা)?\\s*(?:cash|nagad|कैश|नकद|নগদ)\\s*(?:diya|diye|paid|de\\s*diya|दिया|दिए|দিল|দিয়েছে)?(?:\\s*,?\\s*(?:baaki|baki|remaining|बाकी|বাকি)\\s*(?:udhaar|udhar|baki|khata|khate|credit|उधार|खाता|ধার|বাকি))?`,
+            'gi'
+          ),
+          ''
+        )
+        .trim();
+    }
+  }
+
   // Strip payment command clauses & Hindi/Bengali postpositions from remaining item text
-  const cleanedRemaining = remaining
+  const cleanedRemaining = workingRemaining
     .replace(
       /(?:,|\band\b|\baur\b|\bar\b|\.)*\s*(?:add\s+(?:it|this|bill)\s+(?:to|in|into)|put\s+(?:it|this)\s+(?:to|in|on)|likh\s*do|likho|lekho|mein\s+likho|baki\s+te\s+lekho|in|by|via|on)?\s*\b(?:udhaar|udhar|udhr|dhaar|dhar|dar|baaki|baki|khata|khate|credit|upi|gpay|phonepe|paytm|cash)\b(?:\s+mein|\s+te|\s+account|\s+likho|\s+lekho)?\.?/gi,
       ''
@@ -836,7 +879,8 @@ export function parseVoiceCommand(
     customerName,
     matchedCustomerId: matchedCustomer?.id,
     isNewCustomer,
-    paymentMode,
+    paymentMode: cashPaid ? 'udhaar' : paymentMode,
+    cashPaid,
     items,
     restockMentions,
   };

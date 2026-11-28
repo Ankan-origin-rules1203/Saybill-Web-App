@@ -19,7 +19,7 @@ export const WhatsAppDemoModal: React.FC<WhatsAppModalProps> = ({
 }) => {
   const t = TRANSLATIONS[lang].modals;
   const [copied, setCopied] = useState(false);
-  const message = demoWhatsAppService.buildReceiptMessage(transaction);
+  const message = demoWhatsAppService.buildReceiptMessage(transaction, undefined, lang);
   const waUrl = demoWhatsAppService.buildWaMeUrl(message, customer?.phone);
 
   const handleCopy = async () => {
@@ -227,6 +227,7 @@ export const GeminiSettingsModal: React.FC<GeminiSettingsModalProps> = ({
   const envKey = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
     ?.VITE_GEMINI_API_KEY;
   const [apiKey, setApiKey] = useState(() => storageService.getGeminiApiKey());
+  const [confirmReset, setConfirmReset] = useState(false);
   const isConnected = Boolean(apiKey.trim() || envKey?.trim());
 
   const handleSave = (e: React.FormEvent) => {
@@ -360,20 +361,44 @@ export const GeminiSettingsModal: React.FC<GeminiSettingsModalProps> = ({
             </button>
           </div>
 
-          {/* Reset Demo Data */}
-          <div className="pt-2 border-t border-stone-200 flex items-center justify-between gap-3">
-            <span className="text-xs text-stone-500">{t.resetDemoHint}</span>
-            <button
-              type="button"
-              onClick={() => {
-                onResetDemo();
-                onClose();
-              }}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 active:scale-95"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              {t.resetDemoButton}
-            </button>
+          {/* Reset Demo Data with Confirmation */}
+          <div className="pt-2 border-t border-stone-200 space-y-2">
+            {!confirmReset ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs text-stone-500">{t.resetDemoHint}</span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 active:scale-95"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {t.resetDemoButton}
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-950">{t.confirmResetPrompt}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700"
+                  >
+                    {t.cancelResetBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetDemo();
+                      onClose();
+                    }}
+                    className="rounded-xl bg-red-600 px-3 py-1.5 text-xs font-bold text-white active:scale-95"
+                  >
+                    {t.confirmResetBtn}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </form>
       </div>

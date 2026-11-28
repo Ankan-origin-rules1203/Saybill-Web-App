@@ -40,6 +40,7 @@ export type ActiveVoiceCard =
       matchedCustomerId?: string;
       isNewCustomer: boolean;
       paymentMode: PaymentMode;
+      cashPaid?: number;
       items: DraftBillItem[];
       restockMentions: string[];
       spokenReply: string;

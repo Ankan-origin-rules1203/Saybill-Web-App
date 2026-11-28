@@ -525,7 +525,11 @@ export const demoWhatsAppService = {
   isLiveApiConnected: false,
   modeLabel: 'Demo Preview Only (wa.me intent — no live WhatsApp Business API)',
 
-  buildReceiptMessage(tx: Transaction, shopName = 'Maa Annapurna Kirana Store'): string {
+  buildReceiptMessage(
+    tx: Transaction,
+    shopName = 'Maa Annapurna Kirana Store',
+    lang: AppLang = 'en'
+  ): string {
     const dateStr = new Date(tx.createdAt).toLocaleString('en-IN', {
       day: 'numeric',
       month: 'short',
@@ -534,6 +538,26 @@ export const demoWhatsAppService = {
     });
 
     if (tx.type === 'repayment') {
+      if (lang === 'hi') {
+        return [
+          `*${shopName}* — उधार भुगतान रसीद`,
+          `रसीद: ${tx.receiptNumber} | ${dateStr}`,
+          `ग्राहक: ${tx.customerName}`,
+          `जमा (${tx.paymentMode.toUpperCase()}): ₹${tx.totalAmount}`,
+          `बाकी उधार: ₹${tx.updatedUdhaar ?? 0}`,
+          `धन्यवाद 🙏`,
+        ].join('\n');
+      }
+      if (lang === 'bn') {
+        return [
+          `*${shopName}* — বাকি জমার রসিদ`,
+          `রসিদ: ${tx.receiptNumber} | ${dateStr}`,
+          `গ্রাহক: ${tx.customerName}`,
+          `জমা (${tx.paymentMode.toUpperCase()}): ₹${tx.totalAmount}`,
+          `অবশিষ্ট বাকি: ₹${tx.updatedUdhaar ?? 0}`,
+          `ধন্যবাদ 🙏`,
+        ].join('\n');
+      }
       return [
         `*${shopName}* — Udhaar Payment Receipt`,
         `Receipt: ${tx.receiptNumber} | ${dateStr}`,
@@ -551,21 +575,68 @@ export const demoWhatsAppService = {
     );
 
     const footer =
-      tx.paymentMode === 'udhaar'
-        ? `Added to Udhaar | Updated Balance: ₹${tx.updatedUdhaar ?? tx.totalAmount}`
+      tx.cashPaid && tx.cashPaid > 0 && tx.paymentMode === 'udhaar'
+        ? lang === 'hi'
+          ? `नकद दिया: ₹${tx.cashPaid} | उधार में जुड़ा: ₹${tx.udhaarAdded ?? tx.totalAmount - tx.cashPaid} | कुल बाकी: ₹${tx.updatedUdhaar ?? 0}`
+          : lang === 'bn'
+          ? `নগদ দেওয়া: ₹${tx.cashPaid} | ধারে যোগ: ₹${tx.udhaarAdded ?? tx.totalAmount - tx.cashPaid} | মোট বাকি: ₹${tx.updatedUdhaar ?? 0}`
+          : `Cash Paid: ₹${tx.cashPaid} | Added to Udhaar: ₹${tx.udhaarAdded ?? tx.totalAmount - tx.cashPaid} | Updated Balance: ₹${tx.updatedUdhaar ?? 0}`
+        : tx.paymentMode === 'udhaar'
+        ? lang === 'hi'
+          ? `उधार में जुड़ा | नया बाकी: ₹${tx.updatedUdhaar ?? tx.totalAmount}`
+          : lang === 'bn'
+          ? `ধারে যোগ হয়েছে | মোট বাকি: ₹${tx.updatedUdhaar ?? tx.totalAmount}`
+          : `Added to Udhaar | Updated Balance: ₹${tx.updatedUdhaar ?? tx.totalAmount}`
+        : lang === 'hi'
+        ? `भुगतान: ${tx.paymentMode.toUpperCase()}`
+        : lang === 'bn'
+        ? `পেমেন্ট: ${tx.paymentMode.toUpperCase()}`
         : `Paid via ${tx.paymentMode.toUpperCase()}`;
 
+    const headerTitle =
+      lang === 'hi'
+        ? `*${shopName}* — डिजिटल बिल`
+        : lang === 'bn'
+        ? `*${shopName}* — ডিজিটাল বিল`
+        : `*${shopName}* — Digital Bill`;
+
     return [
-      `*${shopName}* — Digital Bill`,
-      `Receipt: ${tx.receiptNumber} | ${dateStr}`,
-      `Customer: ${tx.customerName}`,
+      headerTitle,
+      `${lang === 'hi' ? 'रसीद' : lang === 'bn' ? 'রসিদ' : 'Receipt'}: ${tx.receiptNumber} | ${dateStr}`,
+      `${lang === 'hi' ? 'ग्राहक' : lang === 'bn' ? 'গ্রাহক' : 'Customer'}: ${tx.customerName}`,
       `----------------`,
       ...lines,
       `----------------`,
-      `*Total: ₹${tx.totalAmount}*`,
+      `*${lang === 'hi' ? 'कुल' : lang === 'bn' ? 'মোট' : 'Total'}: ₹${tx.totalAmount}*`,
       footer,
-      `Thank you for shopping! 🙏`,
+      lang === 'hi' ? `खरीदारी के लिए धन्यवाद! 🙏` : lang === 'bn' ? `কেনাকাটার জন্য ধন্যবাদ! 🙏` : `Thank you for shopping! 🙏`,
     ].join('\n');
+  },
+
+  buildLowStockMessage(
+    lowStockProducts: Product[],
+    restockList: RestockItem[],
+    lang: AppLang = 'en',
+    shopName = 'Maa Annapurna Kirana Store'
+  ): string {
+    const pending = restockList.filter((r) => !r.ordered);
+    const lines: string[] = [];
+    if (pending.length > 0) {
+      pending.forEach((item, idx) => {
+        lines.push(`${idx + 1}. ${item.displayName?.[lang] ?? item.productName} — ${item.quantityToOrder} ${item.unit}`);
+      });
+    } else {
+      lowStockProducts.forEach((p, idx) => {
+        lines.push(`${idx + 1}. ${p.displayName?.[lang] ?? p.name} (${p.stock} ${p.unit} left)`);
+      });
+    }
+    const title =
+      lang === 'hi'
+        ? `*${shopName}* — रीस्टॉक लिस्ट`
+        : lang === 'bn'
+        ? `*${shopName}* — রিস্টক তালিকা`
+        : `*${shopName}* — Restock List`;
+    return [title, '----------------', ...lines].join('\n');
   },
 
   buildWaMeUrl(message: string, phone?: string): string {
