@@ -174,6 +174,11 @@ export interface TranslationBundle {
     whichRestockItem: string;
     tomorrowsRestock: string;
     confirmRestockEntry: string;
+    previousStock: string;
+    addedQuantity: string;
+    newTotalStock: string;
+    restockQuantityPrompt: string;
+    confirmInventoryRestock: string;
     didYouMean: string;
     sayOrTap: string;
   };
@@ -442,6 +447,11 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       whichRestockItem: 'Which item should be added to restock?',
       tomorrowsRestock: "Tomorrow's Wholesale Restock",
       confirmRestockEntry: 'Confirm Restock Entry',
+      previousStock: 'Previous stock',
+      addedQuantity: 'Added quantity',
+      newTotalStock: 'New total stock',
+      restockQuantityPrompt: 'How much stock should be added?',
+      confirmInventoryRestock: 'Confirm stock addition',
       didYouMean: 'Did you mean',
       sayOrTap: 'Say or tap 1 or 2:',
     },
@@ -706,6 +716,11 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       whichRestockItem: 'कौन-सा सामान रीस्टॉक में जोड़ना है?',
       tomorrowsRestock: 'कल की थोक रीस्टॉक लिस्ट',
       confirmRestockEntry: 'रीस्टॉक कन्फर्म करें',
+      previousStock: 'पहले का स्टॉक',
+      addedQuantity: 'जोड़ी गई मात्रा',
+      newTotalStock: 'कुल नया स्टॉक',
+      restockQuantityPrompt: 'कितना स्टॉक जोड़ना है?',
+      confirmInventoryRestock: 'स्टॉक जोड़ने की पुष्टि करें',
       didYouMean: 'क्या आपका मतलब',
       sayOrTap: '1 या 2 बोलें या टैप करें:',
     },
@@ -971,6 +986,11 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       whichRestockItem: 'কোন জিনিসটি রিস্টকে যোগ করবেন?',
       tomorrowsRestock: 'কালকের পাইকারি রিস্টক লিস্ট',
       confirmRestockEntry: 'রিস্টক কনফার্ম করুন',
+      previousStock: 'আগের স্টক',
+      addedQuantity: 'যোগ করা পরিমাণ',
+      newTotalStock: 'নতুন মোট স্টক',
+      restockQuantityPrompt: 'কত স্টক যোগ করতে হবে?',
+      confirmInventoryRestock: 'স্টক যোগ নিশ্চিত করুন',
       didYouMean: 'আপনি কি বলেছেন',
       sayOrTap: '১ বা ২ বলুন বা ট্যাপ করুন:',
     },

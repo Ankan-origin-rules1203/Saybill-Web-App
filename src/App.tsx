@@ -28,6 +28,8 @@ import {
 import { parseVoiceCommand } from './services/voiceParser';
 import { SpokenReply, speechReplies } from './utils/speechReplies';
 import { NUMBER_WORDS, UNIT_SYNONYMS, normalizeMultilingualText } from './utils/multilingualDict';
+import { calculateRestockedStock } from './utils/inventory';
+import { extractQuantityAndUnit, findMatchingProducts } from './utils/voiceParser';
 import {
   TRANSLATIONS,
   getLocalizedName,
@@ -194,8 +196,18 @@ export function App() {
     if (
       activeCard.kind === 'direct_udhaar_draft' ||
       activeCard.kind === 'repayment_draft' ||
-      activeCard.kind === 'restock_draft'
+      activeCard.kind === 'restock_draft' ||
+      activeCard.kind === 'inventory_restock_draft'
     ) {
+      if (activeCard.kind === 'inventory_restock_draft') {
+        if (activeCard.ambiguousMatches?.length) return t.voiceCard.whichRestockItem;
+        if (!activeCard.matchedProduct) return `${t.voiceCard.couldNotFindStock} ${activeCard.productName}`;
+        if (activeCard.quantity === null) {
+          return t.voiceBar.howManyPrompt
+            .replace('{unit}', getLocalizedUnit(activeCard.matchedProduct.unit, activeLang))
+            .replace('{name}', getLocalizedName(activeCard.matchedProduct, activeLang));
+        }
+      }
       return t.voiceBar.confirmHint;
     }
     if (activeCard.kind !== 'bill_draft') return null;
@@ -280,7 +292,8 @@ export function App() {
       activeCard.kind === 'bill_draft' ||
       activeCard.kind === 'direct_udhaar_draft' ||
       activeCard.kind === 'repayment_draft' ||
-      activeCard.kind === 'restock_draft'
+      activeCard.kind === 'restock_draft' ||
+      activeCard.kind === 'inventory_restock_draft'
     ) {
       // Check for amount correction like "no Rs 400", "नहीं 400", "না ৪০০" on repayment / direct_udhaar cards
       if (
@@ -330,6 +343,63 @@ export function App() {
         setActiveCard(null);
         showToast('Cancelled');
         return true;
+      }
+
+      if (activeCard.kind === 'inventory_restock_draft') {
+        if (isConfirmVoice) {
+          if (activeCard.matchedProduct && activeCard.quantity !== null) {
+            handleConfirmInventoryRestock(activeCard.matchedProduct, activeCard.quantity);
+          }
+          return true;
+        }
+
+        if (activeCard.ambiguousMatches?.length) {
+          const optionMatch = normalizedForReply.match(/^(?:option\s*)?([12])$/);
+          const selected =
+            optionMatch && activeCard.ambiguousMatches[Number(optionMatch[1]) - 1]
+              ? activeCard.ambiguousMatches[Number(optionMatch[1]) - 1]
+              : activeCard.ambiguousMatches.find((product) =>
+                  normalizeMultilingualText(product.name).includes(normalizedForReply)
+                );
+          if (selected) {
+            setActiveCard({
+              ...activeCard,
+              matchedProduct: selected,
+              productName: selected.name,
+              ambiguousMatches: undefined,
+              unit: selected.unit,
+            });
+          }
+          return true;
+        }
+
+        if (!activeCard.matchedProduct) {
+          const matches = findMatchingProducts(rawText, products);
+          if (matches.length === 1) {
+            setActiveCard({
+              ...activeCard,
+              matchedProduct: matches[0],
+              productName: matches[0].name,
+              unit: matches[0].unit,
+              ambiguousMatches: undefined,
+            });
+          } else if (matches.length > 1) {
+            setActiveCard({ ...activeCard, ambiguousMatches: matches });
+          }
+          return true;
+        }
+
+        if (activeCard.quantity === null) {
+          const parsedQuantity = extractQuantityAndUnit(rawText);
+          if (parsedQuantity.quantity !== null && parsedQuantity.quantity > 0) {
+            setActiveCard({
+              ...activeCard,
+              quantity: parsedQuantity.quantity,
+              unit: activeCard.matchedProduct.unit,
+            });
+          }
+          return true;
+        }
       }
 
       if (isConfirmVoice) {
@@ -664,6 +734,29 @@ export function App() {
         break;
       }
 
+      case 'inventory_restock': {
+        const reply: SpokenReply = parsed.ambiguousMatches?.length
+          ? speechReplies.ambiguousProducts(parsed.ambiguousMatches, effectiveLocale)
+          : {
+              text: parsed.matchedProduct
+                ? parsed.quantity === null
+                  ? `How much ${parsed.matchedProduct.unit} stock should I add for ${parsed.matchedProduct.name}?`
+                  : `Current stock of ${parsed.matchedProduct.name} is ${parsed.matchedProduct.stock} ${parsed.matchedProduct.unit}. Add ${parsed.quantity} ${parsed.matchedProduct.unit}?`
+                : `Which inventory product did you mean by ${parsed.productName}?`,
+              fallbackText: `Please confirm the product and quantity for ${parsed.productName}.`,
+            };
+        setActiveCard({
+          kind: 'inventory_restock_draft',
+          productName: parsed.productName,
+          matchedProduct: parsed.matchedProduct,
+          ambiguousMatches: parsed.ambiguousMatches,
+          quantity: parsed.quantity,
+          unit: parsed.unit,
+          spokenReply: reply.text,
+        });
+        speak(reply, true, effectiveLocale);
+        break;
+      }
       case 'unknown': {
         const reply = `Sorry, I didn't catch that. ${parsed.hint}`;
         setActiveCard({
@@ -1068,6 +1161,47 @@ export function App() {
     showToast(`Added ${quantity} ${unit} ${productName} to Restock List`);
   };
 
+  const persistInventoryChanges = (nextProducts: Product[], nextRestockList = restockList) => {
+    setProducts(nextProducts);
+    storageService.save({
+      products: nextProducts,
+      customers,
+      transactions,
+      restockList: nextRestockList,
+      languageMode,
+      recognitionLocale,
+      audioEnabled,
+    });
+  };
+
+  const handleConfirmInventoryRestock = (product: Product, quantity: number) => {
+    const currentProduct = products.find((item) => item.id === product.id);
+    if (!currentProduct || !Number.isFinite(quantity) || quantity <= 0) {
+      showToast('Could not apply restock: product or quantity is invalid');
+      return;
+    }
+
+    const previousStock = currentProduct.stock;
+    const newTotalStock = calculateRestockedStock(previousStock, quantity);
+    const updatedProduct = { ...currentProduct, stock: newTotalStock };
+    const nextProducts = products.map((item) =>
+      item.id === currentProduct.id ? updatedProduct : item
+    );
+    const spokenReply = `${currentProduct.name}: ${previousStock} + ${quantity} = ${newTotalStock} ${currentProduct.unit}.`;
+
+    persistInventoryChanges(nextProducts);
+    setActiveCard({
+      kind: 'inventory_restock_applied',
+      product: updatedProduct,
+      previousStock,
+      addedQuantity: quantity,
+      newTotalStock,
+      spokenReply,
+    });
+    speak(spokenReply);
+    showToast(`${currentProduct.name}: ${previousStock} + ${quantity} = ${newTotalStock} ${currentProduct.unit}`);
+  };
+
   const handleResetDemo = () => {
     const fresh = storageService.reset();
     storageService.clearSavedAppLang();
@@ -1250,18 +1384,34 @@ export function App() {
               }}
               onMarkRestocked={(restockId) => {
                 const target = restockList.find((r) => r.id === restockId);
-                if (target?.productId) {
-                  setProducts((prev) =>
-                    prev.map((p) =>
-                      p.id === target.productId
-                        ? { ...p, stock: Number((p.stock + target.quantityToOrder).toFixed(2)) }
-                        : p
-                    )
+                const currentProduct = target?.productId
+                  ? products.find((p) => p.id === target.productId)
+                  : undefined;
+                let nextProducts = products;
+                if (target && currentProduct) {
+                  const previousStock = currentProduct.stock;
+                  const newTotalStock = calculateRestockedStock(
+                    previousStock,
+                    target.quantityToOrder
                   );
+                  const updatedProduct = { ...currentProduct, stock: newTotalStock };
+                  nextProducts = products.map((p) =>
+                    p.id === updatedProduct.id ? updatedProduct : p
+                  );
+                  setActiveCard({
+                    kind: 'inventory_restock_applied',
+                    product: updatedProduct,
+                    previousStock,
+                    addedQuantity: target.quantityToOrder,
+                    newTotalStock,
+                    spokenReply: `${currentProduct.name}: ${previousStock} + ${target.quantityToOrder} = ${newTotalStock} ${currentProduct.unit}.`,
+                  });
                 }
-                setRestockList((prev) =>
-                  prev.map((r) => (r.id === restockId ? { ...r, ordered: true } : r))
+                const nextRestockList = restockList.map((r) =>
+                  r.id === restockId ? { ...r, ordered: true } : r
                 );
+                setRestockList(nextRestockList);
+                persistInventoryChanges(nextProducts, nextRestockList);
                 showToast('Stock replenished & restock entry cleared');
               }}
               onRemoveRestock={(restockId) => {
@@ -1325,6 +1475,17 @@ export function App() {
                 }
                 onForceUseTranscript={(raw) => handleCommandSubmit(raw, 'mic', 1, true)}
                 onConfirmRestock={handleConfirmRestock}
+                onConfirmInventoryRestock={handleConfirmInventoryRestock}
+                onSelectInventoryRestockProduct={(product) => {
+                  if (activeCard?.kind !== 'inventory_restock_draft') return;
+                  setActiveCard({
+                    ...activeCard,
+                    matchedProduct: product,
+                    productName: product.name,
+                    ambiguousMatches: undefined,
+                    unit: product.unit,
+                  });
+                }}
                 onSelectStockProduct={(prod) => {
                   const reply = speechReplies.stockQuery(prod, recognitionLocale);
                   setActiveCard({
