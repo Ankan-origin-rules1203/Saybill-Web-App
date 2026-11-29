@@ -1741,6 +1741,7 @@ export function App() {
         <div className="shrink-0 z-40">
           <VoiceCommandBar
             lang={activeLang}
+            onSelectLanguage={handleSelectAppLang}
             onSubmitCommand={handleCommandSubmit}
             clarificationHint={clarificationHint}
             lastSpokenTranscript={lastTranscript}

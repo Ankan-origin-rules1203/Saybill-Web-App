@@ -376,7 +376,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       hearing: 'Hearing',
       parsing: 'Parsing...',
       pressEnter: 'Press Enter to parse',
-      allSamples: 'All',
+      allSamples: 'Samples',
       hide: 'Hide',
       samplesHeading: 'Tap any sample voice command to test',
       noNativeBn:
@@ -939,7 +939,7 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       hearing: 'শুনেছি',
       parsing: 'বোঝা হচ্ছে...',
       pressEnter: 'Enter চাপুন',
-      allSamples: 'নমুনা',
+      allSamples: 'উদাহরণ',
       hide: 'লুকান',
       samplesHeading: 'টেস্ট করতে যেকোনো কমান্ডে ট্যাপ করুন',
       noNativeBn:

@@ -252,9 +252,7 @@ export function extractQuantityAndUnit(clause: string): {
   const remainingTokens: string[] = [];
 
   for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i]
-      .replace(/[,;!?]/g, '')
-      .replace(/(?<!\d)\.|\.(?!\d)/g, '');
+    const tok = tokens[i].replace(/[,;!?]+$/g, '').replace(/\.$/g, '');
 
     // Handle combined token like "2kg", "500g", "1l", "250ml"
     const combinedMatch = tok.match(/^(\d+(?:\.\d+)?)([a-z]+)$/);
