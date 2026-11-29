@@ -124,6 +124,7 @@ export const QUICK_VOICE_SAMPLES: QuickVoiceSample[] = [
 
 interface VoiceCommandBarProps {
   lang: AppLang;
+  onSelectLanguage: (lang: AppLang) => void;
   onSubmitCommand: (
     text: string,
     source: 'mic' | 'wispr_or_text' | 'quick_sample',
@@ -138,9 +139,9 @@ interface VoiceCommandBarProps {
 
 export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
   lang,
+  onSelectLanguage,
   onSubmitCommand,
   clarificationHint,
-  lastSpokenTranscript,
   recognitionLocale,
   isParsing = false,
   autoListenTrigger = 0,
@@ -294,48 +295,11 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
     setMicError(null);
   };
 
-  return (
-    <div className="bg-white/95 backdrop-blur-md border-t border-[#E6DFD1] px-3 pt-2.5 pb-2 shadow-[0_-6px_20px_rgba(20,83,45,0.08)]">
-      {/* Quick-Test Voice Samples Drawer */}
-      {showSamples && (
-        <div className="mb-2.5 rounded-2xl border border-[#DCE7DD] bg-[#F7FAF7] p-2.5 max-h-56 overflow-y-auto">
-          <div className="flex items-center justify-between mb-2 px-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#14532D] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              {t.samplesHeading}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowSamples(false)}
-              className="text-xs font-semibold text-stone-500 hover:text-stone-800 px-2 py-0.5"
-            >
-              {t.hide}
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK_VOICE_SAMPLES.map((sample) => (
-              <button
-                key={sample.label}
-                type="button"
-                onClick={() => {
-                  setShowSamples(false);
-                  setMicError(null);
-                  onSubmitCommand(sample.text, 'quick_sample', sample.confidence ?? 0.95);
-                }}
-                className={`text-left rounded-xl px-2.5 py-1.5 text-xs font-semibold border transition active:scale-95 ${
-                  sample.tag === 'Noise' || sample.tag === 'Clarify' || sample.tag === 'New Item'
-                    ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
-                    : 'bg-white border-[#CFE0D2] text-[#14532D] hover:bg-emerald-50'
-                }`}
-              >
-                <span className="opacity-70 mr-1">[{sample.tag}]</span>
-                {sample.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+  const activeLangShort = lang === 'hi' ? 'HI' : lang === 'bn' ? 'BN' : 'EN';
+  const hasTypedText = Boolean(inputText.trim());
 
+  return (
+    <div className="bg-white/95 backdrop-blur-md border-t border-[#E6DFD1] px-3 pt-2.5 pb-3 shadow-[0_-6px_20px_rgba(20,83,45,0.08)]">
       {/* Clarification Hint Banner */}
       {clarificationHint && (
         <div className="mb-2 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-900">
@@ -344,86 +308,130 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
         </div>
       )}
 
-      {/* Graceful No-Mic / Non-Chrome Fallback Banner */}
+      {/* Conditional Status Strip: ONLY when actively listening/parsing OR mic unsupported/blocked */}
       {isMicDisabled ? (
         <div className="mb-2 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-900">
           <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
           <span>{!webSpeechSupported ? t.micUnavailable : t.micBlocked}</span>
         </div>
-      ) : (
-        micError && (
-          <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 text-xs text-amber-900">
-            <span className="flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-              {micError}
-            </span>
-            <button
-              type="button"
-              onClick={() => setMicError(null)}
-              className="font-bold underline shrink-0"
-            >
-              OK
-            </button>
-          </div>
-        )
-      )}
-
-      {/* 4 Featured Quick-Test Chips (localized to active language) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 mb-1 no-scrollbar">
-        {t.chips.map((chip) => (
-          <button
-            key={chip.label}
-            type="button"
-            onClick={() => {
-              setShowSamples(false);
-              setMicError(null);
-              onSubmitCommand(chip.text, 'quick_sample', 0.95);
-            }}
-            className="shrink-0 rounded-full border border-[#CFE0D2] bg-[#F4FAF5] px-2.5 py-1 text-[11px] font-bold text-[#14532D] hover:bg-[#E2F2E5] active:scale-95"
-          >
-            {chip.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Status strip + Voice Ready + Quick Samples */}
-      <div className="flex items-center justify-between gap-1.5 mb-1.5 px-0.5">
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <span
-            title={t.voiceTooltip}
-            className="shrink-0 inline-flex items-center gap-1 rounded-full bg-stone-100 border border-stone-200 px-2 py-0.5 text-[10px] font-bold text-stone-700 cursor-help"
-          >
-            <Mic className="w-3 h-3 text-[#15803D]" />
-            {t.voiceReady}
+      ) : micError ? (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-300 px-3 py-1.5 text-xs text-amber-900">
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+            {micError}
           </span>
-          <span className="truncate text-[11px] font-medium text-stone-500">
+          <button
+            type="button"
+            onClick={() => setMicError(null)}
+            className="font-bold underline shrink-0"
+          >
+            OK
+          </button>
+        </div>
+      ) : (isListening || isParsing) ? (
+        <div className="mb-2 flex items-center gap-2 rounded-xl bg-emerald-50/90 border border-[#CFE0D2] px-3 py-1.5 text-xs font-semibold text-[#14532D]">
+          <span
+            className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+              isListening ? 'bg-red-500 animate-pulse' : 'bg-[#15803D] animate-pulse'
+            }`}
+          />
+          <span className="truncate">
             {isParsing
               ? t.parsing
-              : isListening
-              ? interimText
-                ? `${t.hearing}: "${interimText}"`
-                : `${t.listening} (${recognitionLocale})...`
-              : lastSpokenTranscript
-              ? `"${lastSpokenTranscript}"`
-              : t.pressEnter}
+              : interimText
+              ? `"${interimText}"`
+              : `${t.listening} (${activeLangShort})...`}
           </span>
         </div>
+      ) : null}
 
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowSamples((s) => !s)}
-            className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#E8F3EB] px-2.5 py-1 text-[11px] font-bold text-[#14532D] hover:bg-[#D4EBD9]"
-          >
-            <Sparkles className="w-3 h-3" />
-            {t.allSamples}
-            {showSamples ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-          </button>
+      {/* Top Compact Bar: 1-Tap Quick Language Switcher (EN / हिं / বাং) + ✨ Samples Toggle */}
+      <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+        <div
+          className="inline-flex items-center rounded-full border border-[#CFE0D2] bg-[#F7FAF7] p-0.5"
+          role="group"
+          aria-label="Quick language switcher"
+        >
+          {(
+            [
+              { id: 'en' as AppLang, label: 'EN' },
+              { id: 'hi' as AppLang, label: 'हिं' },
+              { id: 'bn' as AppLang, label: 'বাং' },
+            ] as const
+          ).map((opt) => {
+            const active = lang === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onSelectLanguage(opt.id)}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold transition ${
+                  active
+                    ? 'bg-[#14532D] text-white shadow-sm'
+                    : 'text-stone-600 hover:text-[#14532D]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowSamples((s) => !s)}
+          className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold transition ${
+            showSamples
+              ? 'bg-[#14532D] text-white'
+              : 'bg-[#E8F3EB] text-[#14532D] hover:bg-[#D4EBD9]'
+          }`}
+        >
+          <Sparkles className="w-3 h-3" />
+          <span>{t.allSamples}</span>
+          {showSamples ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+        </button>
       </div>
 
+      {/* Collapsible Horizontal Row of Sample Chips */}
+      {showSamples && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 mb-2 no-scrollbar">
+          {t.chips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={() => {
+                setShowSamples(false);
+                setMicError(null);
+                onSubmitCommand(chip.text, 'quick_sample', 0.95);
+              }}
+              className="shrink-0 rounded-full border border-[#CFE0D2] bg-[#F4FAF5] px-2.5 py-1 text-[11px] font-bold text-[#14532D] hover:bg-[#E2F2E5] active:scale-95"
+            >
+              {chip.label}
+            </button>
+          ))}
+          {QUICK_VOICE_SAMPLES.slice(4).map((sample) => (
+            <button
+              key={sample.label}
+              type="button"
+              onClick={() => {
+                setShowSamples(false);
+                setMicError(null);
+                onSubmitCommand(sample.text, 'quick_sample', sample.confidence ?? 0.95);
+              }}
+              className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold active:scale-95 ${
+                sample.tag === 'Noise' || sample.tag === 'Clarify' || sample.tag === 'New Item'
+                  ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  : 'border-[#CFE0D2] bg-white text-[#14532D] hover:bg-[#E2F2E5]'
+              }`}
+            >
+              {sample.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Live Command Bar + Prominent Oversized Mic Button */}
-      <form onSubmit={handleFormSubmit} className="flex items-center gap-2">
+      <form onSubmit={handleFormSubmit} className="flex items-center gap-2.5 py-0.5">
         <div className="relative flex-1">
           <input
             ref={inputRef}
@@ -447,9 +455,13 @@ export const VoiceCommandBar: React.FC<VoiceCommandBarProps> = ({
           />
           <button
             type="submit"
-            disabled={!inputText.trim()}
+            disabled={!hasTypedText}
             aria-label="Submit command"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl bg-[#14532D] p-2 text-white disabled:opacity-30 active:scale-95"
+            className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl p-2 transition ${
+              hasTypedText
+                ? 'bg-[#14532D] text-white hover:bg-[#166534] active:scale-95'
+                : 'bg-stone-200 text-stone-400 cursor-not-allowed'
+            }`}
           >
             <Send className="w-4 h-4" />
           </button>
