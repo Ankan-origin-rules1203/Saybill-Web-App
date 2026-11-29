@@ -42,6 +42,7 @@ export const INDIC_WORD_MAP: Record<string, string> = {
   आठ: '8',
   नौ: '9',
   दस: '10',
+  दशमलव: 'point',
   आधा: 'half',
   डेढ़: '1.5',
   ढाई: '2.5',
@@ -126,6 +127,7 @@ export const INDIC_WORD_MAP: Record<string, string> = {
   আট: '8',
   নয়: '9',
   দশ: '10',
+  দশমিক: 'point',
   আধা: 'half',
   অর্ধেক: 'half',
   দেড়: '1.5',
@@ -446,6 +448,8 @@ export function normalizeMultilingualText(input: string): string {
   for (const [pattern, digit] of SPOKEN_NUMBER_REPLACEMENTS) {
     text = text.replace(pattern, digit);
   }
+
+  text = text.replace(/\b(\d+)\s+point\s+(\d+)\b/gi, '$1.$2');
 
   return text.replace(/\s+/g, ' ').trim();
 }

@@ -29,6 +29,11 @@ import { parseVoiceCommand } from './services/voiceParser';
 import { SpokenReply, speechReplies } from './utils/speechReplies';
 import { NUMBER_WORDS, UNIT_SYNONYMS, normalizeMultilingualText } from './utils/multilingualDict';
 import { calculateRestockedStock } from './utils/inventory';
+import {
+  deductBillStock,
+  getBillStockIssues,
+  roundStockQuantity,
+} from './utils/stockValidation';
 import { extractQuantityAndUnit, findMatchingProducts } from './utils/voiceParser';
 import {
   TRANSLATIONS,
@@ -197,7 +202,8 @@ export function App() {
       activeCard.kind === 'direct_udhaar_draft' ||
       activeCard.kind === 'repayment_draft' ||
       activeCard.kind === 'restock_draft' ||
-      activeCard.kind === 'inventory_restock_draft'
+      activeCard.kind === 'inventory_restock_draft' ||
+      activeCard.kind === 'inventory_delete_draft'
     ) {
       if (activeCard.kind === 'inventory_restock_draft') {
         if (activeCard.ambiguousMatches?.length) return t.voiceCard.whichRestockItem;
@@ -206,6 +212,12 @@ export function App() {
           return t.voiceBar.howManyPrompt
             .replace('{unit}', getLocalizedUnit(activeCard.matchedProduct.unit, activeLang))
             .replace('{name}', getLocalizedName(activeCard.matchedProduct, activeLang));
+        }
+      }
+      if (activeCard.kind === 'inventory_delete_draft') {
+        if (activeCard.ambiguousMatches?.length) return t.voiceCard.whichDeleteItem;
+        if (!activeCard.matchedProduct) {
+          return `${t.voiceCard.couldNotFindStock} ${activeCard.productName}`;
         }
       }
       return t.voiceBar.confirmHint;
@@ -241,6 +253,56 @@ export function App() {
     const ambig = draft.items.find((i) => i.ambiguousMatches && i.ambiguousMatches.length > 1);
     if (ambig && ambig.ambiguousMatches) {
       return speechReplies.ambiguousProducts(ambig.ambiguousMatches, locale);
+    }
+    const stockRequests = draft.items.flatMap((item) =>
+      item.product && item.quantity !== null
+        ? [{ productId: item.product.id, productName: item.product.name, quantity: item.quantity }]
+        : []
+    );
+    const stockIssue = getBillStockIssues(stockRequests, products)[0];
+    if (stockIssue) {
+      const lang = localeToLang(locale);
+      const product =
+        products.find((candidate) => candidate.id === stockIssue.productId) ??
+        draft.items.find((item) => item.product?.id === stockIssue.productId)?.product;
+      const localizedName = getLocalizedName(product, lang) || stockIssue.productName;
+      const englishName = product?.name ?? stockIssue.productName;
+      const remaining = String(stockIssue.availableStock);
+      const unavailable = String(
+        roundStockQuantity(stockIssue.requestedQty - stockIssue.availableStock)
+      );
+      const localizedUnit = product ? getLocalizedUnit(product.unit, lang) : '';
+      const englishUnit = product?.unit ?? '';
+      const renderStockMessage = (
+        template: string,
+        name: string,
+        unit: string
+      ) =>
+        template
+          .replace(/\{name\}/g, name)
+          .replace(/\{remaining\}/g, remaining)
+          .replace(/\{unit\}/g, unit)
+          .replace(/\{unavailable\}/g, unavailable);
+
+      if (stockIssue.availableStock === 0) {
+        return {
+          text: TRANSLATIONS[lang].voiceCard.noStockAvailable.replace('{name}', localizedName),
+          fallbackText: TRANSLATIONS.en.voiceCard.noStockAvailable.replace('{name}', englishName),
+        };
+      }
+
+      return {
+        text: renderStockMessage(
+          TRANSLATIONS[lang].voiceCard.stockShortageSpoken,
+          localizedName,
+          localizedUnit
+        ),
+        fallbackText: renderStockMessage(
+          TRANSLATIONS.en.voiceCard.stockShortageSpoken,
+          englishName,
+          englishUnit
+        ),
+      };
     }
     const unknown = draft.items.find((i) => i.missingField === 'product');
     if (unknown) {
@@ -293,7 +355,8 @@ export function App() {
       activeCard.kind === 'direct_udhaar_draft' ||
       activeCard.kind === 'repayment_draft' ||
       activeCard.kind === 'restock_draft' ||
-      activeCard.kind === 'inventory_restock_draft'
+      activeCard.kind === 'inventory_restock_draft' ||
+      activeCard.kind === 'inventory_delete_draft'
     ) {
       // Check for amount correction like "no Rs 400", "नहीं 400", "না ৪০০" on repayment / direct_udhaar cards
       if (
@@ -342,6 +405,48 @@ export function App() {
         speechOutputService.stop();
         setActiveCard(null);
         showToast('Cancelled');
+        return true;
+      }
+
+      if (activeCard.kind === 'inventory_delete_draft') {
+        if (isConfirmVoice) {
+          if (activeCard.matchedProduct) {
+            handleConfirmInventoryDelete(activeCard.matchedProduct);
+          }
+          return true;
+        }
+
+        if (activeCard.ambiguousMatches?.length) {
+          const optionMatch = normalizedForReply.match(/^(?:option\s*)?([12])$/);
+          const productMatches = findMatchingProducts(rawText, activeCard.ambiguousMatches);
+          const selected =
+            optionMatch && activeCard.ambiguousMatches[Number(optionMatch[1]) - 1]
+              ? activeCard.ambiguousMatches[Number(optionMatch[1]) - 1]
+              : productMatches.length === 1
+              ? productMatches[0]
+              : undefined;
+          if (selected) {
+            setActiveCard({
+              ...activeCard,
+              matchedProduct: selected,
+              productName: selected.name,
+              ambiguousMatches: undefined,
+            });
+          }
+          return true;
+        }
+
+        const matches = findMatchingProducts(rawText, products);
+        if (matches.length === 1) {
+          setActiveCard({
+            ...activeCard,
+            matchedProduct: matches[0],
+            productName: matches[0].name,
+            ambiguousMatches: undefined,
+          });
+        } else if (matches.length > 1) {
+          setActiveCard({ ...activeCard, ambiguousMatches: matches });
+        }
         return true;
       }
 
@@ -443,7 +548,16 @@ export function App() {
               (i.ambiguousMatches && i.ambiguousMatches.length > 1) ||
               !i.product
           );
-          if (!hasUnclear && activeCard.items.length > 0) {
+          const stockRequests = activeCard.items.flatMap((item) =>
+            item.product && item.quantity !== null
+              ? [{ productId: item.product.id, productName: item.product.name, quantity: item.quantity }]
+              : []
+          );
+          if (getBillStockIssues(stockRequests, products).length > 0) return true;
+          if (
+            !hasUnclear &&
+            stockRequests.some((item) => item.quantity !== null && item.quantity > 0)
+          ) {
             handleConfirmBill(activeCard);
             return true;
           }
@@ -757,6 +871,33 @@ export function App() {
         speak(reply, true, effectiveLocale);
         break;
       }
+      case 'inventory_delete': {
+        const reply: SpokenReply = parsed.ambiguousMatches?.length
+          ? speechReplies.ambiguousProducts(parsed.ambiguousMatches, effectiveLocale)
+          : parsed.matchedProduct
+          ? {
+              text: `${getLocalizedName(parsed.matchedProduct, localeToLang(effectiveLocale))}. ${
+                t.voiceCard.currentStock
+              }: ${parsed.matchedProduct.stock} ${getLocalizedUnit(
+                parsed.matchedProduct.unit,
+                localeToLang(effectiveLocale)
+              )}. ${t.voiceCard.deleteProductPrompt}`,
+              fallbackText: t.voiceCard.deleteProductPrompt,
+            }
+          : {
+              text: `${t.voiceCard.couldNotFindStock} ${parsed.productName}`,
+              fallbackText: `${t.voiceCard.couldNotFindStock} ${parsed.productName}`,
+            };
+        setActiveCard({
+          kind: 'inventory_delete_draft',
+          productName: parsed.productName,
+          matchedProduct: parsed.matchedProduct,
+          ambiguousMatches: parsed.ambiguousMatches,
+          spokenReply: reply.text,
+        });
+        speak(reply, true, effectiveLocale);
+        break;
+      }
       case 'unknown': {
         const reply = `Sorry, I didn't catch that. ${parsed.hint}`;
         setActiveCard({
@@ -771,9 +912,13 @@ export function App() {
     }
   };
 
-  const handleUpdateDraftBill = (updated: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>) => {
+  const handleUpdateDraftBill = (
+    updated: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>,
+    announce = false
+  ) => {
     const reply = buildSpokenForBillDraft(updated, recognitionLocale);
     setActiveCard({ ...updated, spokenReply: reply.text });
+    if (announce) speak(reply, true);
   };
 
   const handleQuickAddProductToStore = (
@@ -856,9 +1001,34 @@ export function App() {
   };
 
   const handleConfirmBill = (draft: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>) => {
+    const stockRequests = draft.items.flatMap((item) =>
+      item.product && item.quantity !== null
+        ? [{ productId: item.product.id, productName: item.product.name, quantity: item.quantity }]
+        : []
+    );
+    const stockIssues = getBillStockIssues(stockRequests, products);
+    if (stockIssues.length > 0) {
+      const issue = stockIssues[0];
+      const product = products.find((candidate) => candidate.id === issue.productId);
+      const productName = getLocalizedName(product, activeLang) || issue.productName;
+      showToast(
+        issue.isOutOfStock
+          ? t.voiceCard.noStockAvailable.replace('{name}', productName)
+          : t.voiceCard.stockShortageBreakdown
+              .replace('{remaining}', String(issue.availableStock))
+              .replace(/\{unit\}/g, product ? getLocalizedUnit(product.unit, activeLang) : '')
+              .replace(
+                '{unavailable}',
+                String(roundStockQuantity(issue.requestedQty - issue.availableStock))
+              )
+      );
+      return;
+    }
+    if (!stockRequests.some((item) => item.quantity !== null && item.quantity > 0)) return;
+
     captureUndoSnapshot();
     const billItems: BillItem[] = draft.items
-      .filter((i) => i.product && i.quantity !== null)
+      .filter((i) => i.product && i.quantity !== null && i.quantity > 0)
       .map((i) => ({
         productId: i.product!.id,
         productName: i.product!.name,
@@ -922,14 +1092,7 @@ export function App() {
     }
 
     // 2. Deduct stock & auto-add low-stock alerts
-    const updatedProducts = products.map((p) => {
-      const soldQty = billItems
-        .filter((b) => b.productId === p.id)
-        .reduce((s, b) => s + b.quantity, 0);
-      if (soldQty === 0) return p;
-      const nextStock = Math.max(0, Number((p.stock - soldQty).toFixed(2)));
-      return { ...p, stock: nextStock };
-    });
+    const updatedProducts = deductBillStock(products, billItems);
     setProducts(updatedProducts);
 
     // Auto restock check for newly low-stock products
@@ -1174,6 +1337,36 @@ export function App() {
     });
   };
 
+  const handleConfirmInventoryDelete = (product: Product) => {
+    const currentProduct = products.find((item) => item.id === product.id);
+    if (!currentProduct) {
+      setActiveCard(null);
+      showToast('Could not remove product: it is no longer in inventory');
+      return;
+    }
+
+    captureUndoSnapshot();
+    const productNames = new Set(
+      [
+        currentProduct.name,
+        currentProduct.hindiName,
+        ...Object.values(currentProduct.displayName ?? {}),
+        ...currentProduct.aliases,
+      ].map(normalizeMultilingualText)
+    );
+    const nextProducts = products.filter((item) => item.id !== currentProduct.id);
+    const nextRestockList = restockList.filter(
+      (item) =>
+        item.productId !== currentProduct.id &&
+        !productNames.has(normalizeMultilingualText(item.productName))
+    );
+
+    setRestockList(nextRestockList);
+    persistInventoryChanges(nextProducts, nextRestockList);
+    setActiveCard(null);
+    showToast(`Removed ${currentProduct.name} from inventory and restock list`, true);
+  };
+
   const handleConfirmInventoryRestock = (product: Product, quantity: number) => {
     const currentProduct = products.find((item) => item.id === product.id);
     if (!currentProduct || !Number.isFinite(quantity) || quantity <= 0) {
@@ -1369,6 +1562,14 @@ export function App() {
                 setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
                 showToast(`Updated ${updated.name}`);
               }}
+              onDeleteProduct={(product) => {
+                setActiveCard({
+                  kind: 'inventory_delete_draft',
+                  productName: product.name,
+                  matchedProduct: product,
+                  spokenReply: t.voiceCard.deleteProductPrompt,
+                });
+              }}
               onAdjustStock={(productId, delta) => {
                 setProducts((prev) =>
                   prev.map((p) =>
@@ -1459,6 +1660,7 @@ export function App() {
                 lang={activeLang}
                 card={activeCard}
                 customers={customers}
+                products={products}
                 onClose={() => {
                   speechOutputService.stop();
                   setActiveCard(null);
@@ -1476,6 +1678,16 @@ export function App() {
                 onForceUseTranscript={(raw) => handleCommandSubmit(raw, 'mic', 1, true)}
                 onConfirmRestock={handleConfirmRestock}
                 onConfirmInventoryRestock={handleConfirmInventoryRestock}
+                onConfirmInventoryDelete={handleConfirmInventoryDelete}
+                onSelectInventoryDeleteProduct={(product) => {
+                  if (activeCard?.kind !== 'inventory_delete_draft') return;
+                  setActiveCard({
+                    ...activeCard,
+                    matchedProduct: product,
+                    productName: product.name,
+                    ambiguousMatches: undefined,
+                  });
+                }}
                 onSelectInventoryRestockProduct={(product) => {
                   if (activeCard?.kind !== 'inventory_restock_draft') return;
                   setActiveCard({

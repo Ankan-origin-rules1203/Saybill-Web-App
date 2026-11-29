@@ -27,6 +27,31 @@ function titleCase(str: string): string {
     .join(' ');
 }
 
+const INVENTORY_DELETE_ACTION_PATTERN =
+  /(?:\b(?:remove|delete|discard|hatao|hata|hatado|hata\s+do|nikalo|nikal|nikal\s+do|mita\s+do|mitao|bad\s+dao|bad\s+karo|muche\s+felo|muche\s+dao|soriye\s+dao|sorao)\b|हटा\s*दो|हटाओ|हटाएं|निकाल\s*दो|निकालो|डिलीट(?:\s*करो)?|मिटा\s*दो|मिटाओ|বাদ\s*দাও|বাদ\s*করো|মুছে\s*ফেলো|মুছে\s*ফেলুন|মুছে\s*দাও|সরিয়ে\s*দাও|সরাও|ডিলিট\s*করো|মুছো)/i;
+const INVENTORY_DELETE_ACTION_GLOBAL_PATTERN = new RegExp(
+  INVENTORY_DELETE_ACTION_PATTERN.source,
+  'gi'
+);
+
+function extractInventoryDeleteProductName(rawText: string): string {
+  return normalizeMultilingualText(
+    rawText.replace(INVENTORY_DELETE_ACTION_GLOBAL_PATTERN, ' ')
+  )
+    .replace(
+      /\b(?:from|in|into|to)\s+(?:the\s+)?(?:inventory|restock|stock|list)\b/gi,
+      ' '
+    )
+    .replace(
+      /\b(?:inventory|restock|stock|list|the|ko|se|mein|me|ke|ka|ki|theke|karo|kar)\b/gi,
+      ' '
+    )
+    .replace(/(?:को|से|में|का|के|की|থেকে)/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const CUSTOMER_STOP_WORDS = new Set([
   'ji',
   'bhai',
@@ -227,7 +252,9 @@ export function extractQuantityAndUnit(clause: string): {
   const remainingTokens: string[] = [];
 
   for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i].replace(/[,.;!?]/g, '');
+    const tok = tokens[i]
+      .replace(/[,;!?]/g, '')
+      .replace(/(?<!\d)\.|\.(?!\d)/g, '');
 
     // Handle combined token like "2kg", "500g", "1l", "250ml"
     const combinedMatch = tok.match(/^(\d+(?:\.\d+)?)([a-z]+)$/);
@@ -545,6 +572,23 @@ export function parseVoiceCommand(
     return {
       kind: 'undo',
       rawText,
+    };
+  }
+
+  // Remove/delete inventory items before restock parsing (e.g. "remove sugar from restock").
+  if (
+    INVENTORY_DELETE_ACTION_PATTERN.test(rawText) ||
+    INVENTORY_DELETE_ACTION_PATTERN.test(normalized)
+  ) {
+    const productName = extractInventoryDeleteProductName(rawText);
+    const matches = findMatchingProducts(productName, products);
+    const matchedProduct = matches.length === 1 ? matches[0] : undefined;
+    return {
+      kind: 'inventory_delete',
+      rawText,
+      productName: matchedProduct?.name ?? titleCase(productName),
+      matchedProduct,
+      ambiguousMatches: matches.length > 1 ? matches : undefined,
     };
   }
 

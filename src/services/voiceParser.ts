@@ -260,6 +260,9 @@ export async function parseVoiceCommand(
   if (localResult.kind === 'low_confidence_noise') {
     return { result: localResult, engine: 'local-fallback' };
   }
+  if (localResult.kind === 'inventory_delete') {
+    return { result: localResult, engine: 'local-fallback' };
+  }
 
   const apiKey = storageService.getGeminiApiKey();
   if (!apiKey) {

@@ -21,6 +21,7 @@ interface InventoryScreenProps {
   restockList: RestockItem[];
   onAddProduct: (product: Omit<Product, 'id'>) => void;
   onUpdateProduct: (product: Product) => void;
+  onDeleteProduct: (product: Product) => void;
   onAdjustStock: (productId: string, delta: number) => void;
   onAddToRestock: (productName: string, qty: number, unit: UnitType, productId?: string) => void;
   onMarkRestocked: (restockId: string) => void;
@@ -33,6 +34,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   restockList,
   onAddProduct,
   onUpdateProduct,
+  onDeleteProduct,
   onAdjustStock,
   onAddToRestock,
   onMarkRestocked,
@@ -267,22 +269,32 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isEditing) {
-                          setEditingId(null);
-                        } else {
-                          setEditingId(p.id);
-                          setEditPrice(String(p.price));
-                          setEditStock(String(p.stock));
-                        }
-                      }}
-                      className="rounded-xl p-2 text-stone-500 hover:bg-stone-100"
-                      aria-label="Edit product"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isEditing) {
+                            setEditingId(null);
+                          } else {
+                            setEditingId(p.id);
+                            setEditPrice(String(p.price));
+                            setEditStock(String(p.stock));
+                          }
+                        }}
+                        className="rounded-xl p-2 text-stone-500 hover:bg-stone-100"
+                        aria-label="Edit product"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteProduct(p)}
+                        className="rounded-xl p-2 text-stone-400 hover:bg-red-50 hover:text-red-600"
+                        aria-label="Delete product"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   {isEditing ? (

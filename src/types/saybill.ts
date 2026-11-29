@@ -178,6 +178,13 @@ export type ParsedCommandResult =
       ambiguousMatches?: Product[];
     }
   | {
+      kind: 'inventory_delete';
+      rawText: string;
+      productName: string;
+      matchedProduct?: Product;
+      ambiguousMatches?: Product[];
+    }
+  | {
       kind: 'undo';
       rawText: string;
     }

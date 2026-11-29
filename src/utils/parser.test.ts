@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { INITIAL_CUSTOMERS, INITIAL_PRODUCTS, INITIAL_TRANSACTIONS } from '../data/sampleData';
 import { calculateRestockedStock } from './inventory';
+import { normalizeMultilingualText } from './multilingualDict';
+import { deductBillStock, getBillStockIssues, roundStockQuantity } from './stockValidation';
 import { parseVoiceCommand } from './voiceParser';
 
 // 1. Flagship billing + udhaar + restock note
@@ -306,6 +308,44 @@ if (r32.kind === 'bill') {
   assert.equal(r32.items[0].quantity, 0.25);
 }
 
+// Decimal measurements are preserved in numeric and spoken-point quantities.
+const decimalToorDal = parseVoiceCommand('Loose Toor Dal 2.1 kg', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(decimalToorDal.kind, 'bill');
+if (decimalToorDal.kind === 'bill') {
+  assert.equal(decimalToorDal.items[0].quantity, 2.1);
+}
+
+const decimalSugar = parseVoiceCommand('2.1kg sugar', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(decimalSugar.kind, 'bill');
+if (decimalSugar.kind === 'bill') {
+  assert.equal(decimalSugar.items[0].quantity, 2.1);
+}
+
+const decimalMustardOil = parseVoiceCommand('0.5 litre mustard oil', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(decimalMustardOil.kind, 'bill');
+if (decimalMustardOil.kind === 'bill') {
+  assert.equal(decimalMustardOil.items[0].quantity, 0.5);
+}
+
+const quarterLitreOil = parseVoiceCommand('1.25 litre mustard oil', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(quarterLitreOil.kind, 'bill');
+if (quarterLitreOil.kind === 'bill') {
+  assert.equal(quarterLitreOil.items[0].quantity, 1.25);
+}
+
+const spokenDecimal = parseVoiceCommand('2 point 1 kg toor dal', INITIAL_PRODUCTS, INITIAL_CUSTOMERS);
+assert.equal(spokenDecimal.kind, 'bill');
+if (spokenDecimal.kind === 'bill') {
+  assert.equal(spokenDecimal.items[0].quantity, 2.1);
+}
+
+assert.equal(normalizeMultilingualText('two point one'), '2.1');
+assert.equal(normalizeMultilingualText('2 दशमलव 1'), '2.1');
+assert.equal(normalizeMultilingualText('दो दशमलव एक'), '2.1');
+assert.equal(normalizeMultilingualText('2 দশমিক 1'), '2.1');
+assert.equal(normalizeMultilingualText('দুই দশমিক এক'), '2.1');
+assert.equal(roundStockQuantity(0.3 - 0.2), 0.1);
+
 // 35. Inventory stock additions in English, Hinglish, Hindi, and Bengali
 const stockAddEnglish = parseVoiceCommand(
   'restock 10 kg sugar',
@@ -383,6 +423,160 @@ const ambiguousStockAdd = parseVoiceCommand(
 assert.equal(ambiguousStockAdd.kind, 'inventory_restock');
 if (ambiguousStockAdd.kind === 'inventory_restock') {
   assert.equal(ambiguousStockAdd.ambiguousMatches?.length, 2);
+}
+
+// Oversized bill lines are validated against aggregate, current stock and cannot deduct below zero.
+const oversoldBill = parseVoiceCommand(
+  '25 kg sugar on udhaar',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(oversoldBill.kind, 'bill');
+if (oversoldBill.kind === 'bill') {
+  const requests = oversoldBill.items.flatMap((item) =>
+    item.product && item.quantity !== null
+      ? [{ productId: item.product.id, productName: item.product.name, quantity: item.quantity }]
+      : []
+  );
+  const stockIssues = getBillStockIssues(requests, INITIAL_PRODUCTS);
+  assert.equal(stockIssues.length, 1);
+  assert.equal(stockIssues[0].productId, 'p1');
+  assert.equal(stockIssues[0].requestedQty, 25);
+  assert.equal(stockIssues[0].availableStock, 24);
+  assert.equal(deductBillStock(INITIAL_PRODUCTS, requests).find((product) => product.id === 'p1')?.stock, 24);
+}
+
+const duplicateProductRequests = [
+  { productId: 'p1', productName: 'Sugar', quantity: 13 },
+  { productId: 'p1', productName: 'Sugar', quantity: 12 },
+];
+const duplicateStockIssues = getBillStockIssues(duplicateProductRequests, INITIAL_PRODUCTS);
+assert.equal(duplicateStockIssues.length, 1);
+assert.equal(duplicateStockIssues[0].requestedQty, 25);
+assert.ok(deductBillStock(INITIAL_PRODUCTS, duplicateProductRequests).every((product) => product.stock >= 0));
+
+const noSugarStock = INITIAL_PRODUCTS.map((product) =>
+  product.id === 'p1' ? { ...product, stock: 0 } : product
+);
+const outOfStockIssue = getBillStockIssues(
+  [{ productId: 'p1', productName: 'Sugar', quantity: 1 }],
+  noSugarStock
+);
+assert.equal(outOfStockIssue[0].isOutOfStock, true);
+assert.equal(deductBillStock(noSugarStock, [{ productId: 'p1', productName: 'Sugar', quantity: 1 }])
+  .find((product) => product.id === 'p1')?.stock, 0);
+
+// 37. Inventory product removal recognizes English, Hinglish, Hindi, and Bengali commands.
+const removeSugarEnglish = parseVoiceCommand(
+  'remove sugar from restock',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSugarEnglish.kind, 'inventory_delete');
+if (removeSugarEnglish.kind === 'inventory_delete') {
+  assert.equal(removeSugarEnglish.matchedProduct?.id, 'p1');
+}
+
+const removeSaltEnglish = parseVoiceCommand(
+  'delete Tata Salt from inventory',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSaltEnglish.kind, 'inventory_delete');
+if (removeSaltEnglish.kind === 'inventory_delete') {
+  assert.equal(removeSaltEnglish.matchedProduct?.id, 'p4');
+}
+
+const removeOilHinglish = parseVoiceCommand(
+  'remove mustard oil',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeOilHinglish.kind, 'inventory_delete');
+if (removeOilHinglish.kind === 'inventory_delete') {
+  assert.equal(removeOilHinglish.matchedProduct?.id, 'p2');
+}
+
+const removeSugarHinglish = parseVoiceCommand(
+  'sugar ko restock se hata do',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSugarHinglish.kind, 'inventory_delete');
+if (removeSugarHinglish.kind === 'inventory_delete') {
+  assert.equal(removeSugarHinglish.matchedProduct?.id, 'p1');
+}
+
+const removeSaltHinglish = parseVoiceCommand(
+  'Tata Salt delete karo',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSaltHinglish.kind, 'inventory_delete');
+if (removeSaltHinglish.kind === 'inventory_delete') {
+  assert.equal(removeSaltHinglish.matchedProduct?.id, 'p4');
+}
+
+const removeSaltHindi = parseVoiceCommand(
+  'नमक डिलीट करो',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSaltHindi.kind, 'inventory_delete');
+if (removeSaltHindi.kind === 'inventory_delete') {
+  assert.equal(removeSaltHindi.matchedProduct?.id, 'p4');
+}
+
+const removeSugarHindi = parseVoiceCommand(
+  'चीनी को स्टॉक से हटा दो',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSugarHindi.kind, 'inventory_delete');
+if (removeSugarHindi.kind === 'inventory_delete') {
+  assert.equal(removeSugarHindi.matchedProduct?.id, 'p1');
+}
+
+const removeSugarBengali = parseVoiceCommand(
+  'চিনি স্টক থেকে বাদ দাও',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSugarBengali.kind, 'inventory_delete');
+if (removeSugarBengali.kind === 'inventory_delete') {
+  assert.equal(removeSugarBengali.matchedProduct?.id, 'p1');
+}
+
+const removeSaltBengali = parseVoiceCommand(
+  'লবণ মুছে ফেলো',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(removeSaltBengali.kind, 'inventory_delete');
+if (removeSaltBengali.kind === 'inventory_delete') {
+  assert.equal(removeSaltBengali.matchedProduct?.id, 'p4');
+}
+
+const ambiguousProductRemoval = parseVoiceCommand(
+  'delete tata from inventory',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(ambiguousProductRemoval.kind, 'inventory_delete');
+if (ambiguousProductRemoval.kind === 'inventory_delete') {
+  assert.equal(ambiguousProductRemoval.matchedProduct, undefined);
+  assert.equal(ambiguousProductRemoval.ambiguousMatches?.length, 2);
+}
+
+const unknownProductRemoval = parseVoiceCommand(
+  'remove kurkure from inventory',
+  INITIAL_PRODUCTS,
+  INITIAL_CUSTOMERS
+);
+assert.equal(unknownProductRemoval.kind, 'inventory_delete');
+if (unknownProductRemoval.kind === 'inventory_delete') {
+  assert.equal(unknownProductRemoval.matchedProduct, undefined);
+  assert.equal(unknownProductRemoval.ambiguousMatches, undefined);
 }
 
 // 36. Restocking adds to the prior stock rather than replacing it.

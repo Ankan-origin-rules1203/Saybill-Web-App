@@ -179,8 +179,19 @@ export interface TranslationBundle {
     newTotalStock: string;
     restockQuantityPrompt: string;
     confirmInventoryRestock: string;
+    whichDeleteItem: string;
+    deleteProductTitle: string;
+    deleteProductPrompt: string;
+    currentStock: string;
+    confirmDeleteProduct: string;
     didYouMean: string;
     sayOrTap: string;
+    noStockAvailable: string;
+    stockShortageBreakdown: string;
+    stockShortageSpoken: string;
+    billAvailable: string;
+    removeItem: string;
+    cancel: string;
   };
   udhaar: {
     totalCustomerUdhaar: string;
@@ -452,8 +463,19 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       newTotalStock: 'New total stock',
       restockQuantityPrompt: 'How much stock should be added?',
       confirmInventoryRestock: 'Confirm stock addition',
+      whichDeleteItem: 'Which product should be removed?',
+      deleteProductTitle: 'Confirm product removal',
+      deleteProductPrompt: 'This will remove the product from inventory and the restock list.',
+      currentStock: 'Current stock',
+      confirmDeleteProduct: 'Confirm removal',
       didYouMean: 'Did you mean',
       sayOrTap: 'Say or tap 1 or 2:',
+      noStockAvailable: 'No stock available for {name} (0 remaining).',
+      stockShortageBreakdown: 'Only {remaining} {unit} remain in stock; {unavailable} {unit} are not available.',
+      stockShortageSpoken: 'Only {remaining} {unit} of {name} available in stock; {unavailable} {unit} are not available. Tap Bill Available to bill {remaining} {unit}.',
+      billAvailable: 'Bill Available ({remaining} {unit})',
+      removeItem: 'Remove Item',
+      cancel: 'Cancel',
     },
     udhaar: {
       totalCustomerUdhaar: 'Total Customer Udhaar',
@@ -721,8 +743,19 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       newTotalStock: 'कुल नया स्टॉक',
       restockQuantityPrompt: 'कितना स्टॉक जोड़ना है?',
       confirmInventoryRestock: 'स्टॉक जोड़ने की पुष्टि करें',
+      whichDeleteItem: 'कौन-सा सामान हटाना है?',
+      deleteProductTitle: 'सामान हटाने की पुष्टि करें',
+      deleteProductPrompt: 'इससे सामान स्टॉक और रीस्टॉक सूची से हट जाएगा।',
+      currentStock: 'मौजूदा स्टॉक',
+      confirmDeleteProduct: 'हटाने की पुष्टि करें',
       didYouMean: 'क्या आपका मतलब',
       sayOrTap: '1 या 2 बोलें या टैप करें:',
+      noStockAvailable: '{name} का स्टॉक उपलब्ध नहीं है (0 बचा है)',
+      stockShortageBreakdown: 'केवल {remaining} {unit} स्टॉक में बचे हैं; {unavailable} {unit} उपलब्ध नहीं हैं।',
+      stockShortageSpoken: 'स्टॉक में {name} के केवल {remaining} {unit} उपलब्ध हैं; {unavailable} {unit} उपलब्ध नहीं हैं। {remaining} {unit} का बिल बनाने के लिए उपलब्ध मात्रा का बिल करें।',
+      billAvailable: 'उपलब्ध मात्रा का बिल करें ({remaining} {unit})',
+      removeItem: 'सामान हटाएं',
+      cancel: 'रद्द करें',
     },
     udhaar: {
       totalCustomerUdhaar: 'कुल ग्राहक उधार',
@@ -991,8 +1024,19 @@ export const TRANSLATIONS: Record<AppLang, TranslationBundle> = {
       newTotalStock: 'নতুন মোট স্টক',
       restockQuantityPrompt: 'কত স্টক যোগ করতে হবে?',
       confirmInventoryRestock: 'স্টক যোগ নিশ্চিত করুন',
+      whichDeleteItem: 'কোন পণ্যটি সরাতে চান?',
+      deleteProductTitle: 'পণ্য সরানোর নিশ্চিতকরণ',
+      deleteProductPrompt: 'এতে পণ্যটি ইনভেন্টরি ও রিস্টক তালিকা থেকে সরানো হবে।',
+      currentStock: 'বর্তমান স্টক',
+      confirmDeleteProduct: 'সরানো নিশ্চিত করুন',
       didYouMean: 'আপনি কি বলেছেন',
       sayOrTap: '১ বা ২ বলুন বা ট্যাপ করুন:',
+      noStockAvailable: '{name} স্টকে নেই (০টি বাকি আছে)',
+      stockShortageBreakdown: 'স্টকে মাত্র {remaining} {unit} বাকি আছে; বাকি {unavailable} {unit} স্টকে নেই।',
+      stockShortageSpoken: 'স্টকে {name}-এর মাত্র {remaining} {unit} আছে; {unavailable} {unit} স্টকে নেই। {remaining} {unit} বিল করতে উপলব্ধ পরিমাণের বিল করুন।',
+      billAvailable: 'উপলব্ধ পরিমাণের বিল করুন ({remaining} {unit})',
+      removeItem: 'পণ্য সরান',
+      cancel: 'বাতিল',
     },
     udhaar: {
       totalCustomerUdhaar: 'মোট ক্রেতা বাকি',

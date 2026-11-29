@@ -24,6 +24,7 @@ import {
   Transaction,
   UnitType,
 } from '../types/saybill';
+import { getBillStockIssues, roundStockQuantity } from '../utils/stockValidation';
 import {
   TRANSLATIONS,
   getLocalizedName,
@@ -108,6 +109,13 @@ export type ActiveVoiceCard =
       spokenReply: string;
     }
   | {
+      kind: 'inventory_delete_draft';
+      productName: string;
+      matchedProduct?: Product;
+      ambiguousMatches?: Product[];
+      spokenReply: string;
+    }
+  | {
       kind: 'inventory_restock_applied';
       product: Product;
       previousStock: number;
@@ -126,9 +134,13 @@ interface VoiceResponseCardProps {
   lang: AppLang;
   card: ActiveVoiceCard;
   customers: Customer[];
+  products: Product[];
   onClose: () => void;
   onReplayAudio: (text: string) => void;
-  onUpdateDraftBill: (updated: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>) => void;
+  onUpdateDraftBill: (
+    updated: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>,
+    announce?: boolean
+  ) => void;
   onConfirmBill: (draft: Extract<ActiveVoiceCard, { kind: 'bill_draft' }>) => void;
   onQuickAddProduct: (
     tempItemId: string,
@@ -143,6 +155,8 @@ interface VoiceResponseCardProps {
   onConfirmRestock: (productName: string, quantity: number, unit: UnitType, productId?: string) => void;
   onConfirmInventoryRestock: (product: Product, quantity: number) => void;
   onSelectInventoryRestockProduct: (product: Product) => void;
+  onConfirmInventoryDelete: (product: Product) => void;
+  onSelectInventoryDeleteProduct: (product: Product) => void;
   onSelectStockProduct: (product: Product) => void;
   onOpenWhatsApp: (tx: Transaction) => void;
   onOpenUpi: (amount: number, customerName: string, receiptNumber: string, tx?: Transaction) => void;
@@ -153,6 +167,7 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
   lang,
   card,
   customers,
+  products,
   onClose,
   onReplayAudio,
   onUpdateDraftBill,
@@ -164,6 +179,8 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
   onConfirmRestock,
   onConfirmInventoryRestock,
   onSelectInventoryRestockProduct,
+  onConfirmInventoryDelete,
+  onSelectInventoryDeleteProduct,
   onSelectStockProduct,
   onOpenWhatsApp,
   onOpenUpi,
@@ -214,6 +231,48 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
         }, 0)
       : 0;
 
+  const stockIssues =
+    card.kind === 'bill_draft'
+      ? getBillStockIssues(
+          card.items.flatMap((item) =>
+            item.product && item.quantity !== null
+              ? [{ productId: item.product.id, productName: item.product.name, quantity: item.quantity }]
+              : []
+          ),
+          products
+        )
+      : [];
+  const hasBillableItems =
+    card.kind === 'bill_draft' &&
+    card.items.some((item) => item.product && item.quantity !== null && item.quantity > 0);
+
+  const useAvailableStock = (productId: string) => {
+    if (card.kind !== 'bill_draft') return;
+    const issue = stockIssues.find((stockIssue) => stockIssue.productId === productId);
+    if (!issue) return;
+    let remaining = issue.availableStock;
+    const items = card.items.map((item) => {
+      if (!item.product || item.quantity === null || item.product.id !== productId) {
+        return item;
+      }
+      const quantity = Math.min(item.quantity, remaining);
+      remaining = Math.max(0, remaining - quantity);
+      return { ...item, quantity, displayQuantity: undefined };
+    });
+    onUpdateDraftBill({ ...card, items }, true);
+  };
+
+  const hasOtherInStockItem = (productId: string) =>
+    card.kind === 'bill_draft' &&
+    card.items.some(
+      (item) =>
+        item.product &&
+        item.product.id !== productId &&
+        item.quantity !== null &&
+        item.quantity > 0 &&
+        (products.find((product) => product.id === item.product!.id)?.stock ?? 0) > 0
+    );
+
   const matchedCustomerForDraft =
     card.kind === 'bill_draft'
       ? customers.find(
@@ -233,7 +292,7 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
       {/* Spoken Feedback Banner */}
       <div
         className={`flex items-start justify-between gap-3 px-4 py-3 ${
-          card.kind === 'noise' || hasUnclearItem || card.kind === 'unknown'
+          card.kind === 'noise' || hasUnclearItem || stockIssues.length > 0 || card.kind === 'unknown'
             ? 'bg-amber-50 border-b border-amber-200 text-amber-950'
             : 'bg-[#E9F5EC] border-b border-[#CCE6D2] text-[#14532D]'
         }`}
@@ -244,7 +303,7 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
           className="flex items-start gap-2.5 text-left flex-1"
           title="Tap to replay voice reply"
         >
-          {card.kind === 'noise' || hasUnclearItem || card.kind === 'unknown' ? (
+          {card.kind === 'noise' || hasUnclearItem || stockIssues.length > 0 || card.kind === 'unknown' ? (
             <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
           ) : (
             <Volume2 className="w-5 h-5 shrink-0 text-[#15803D] mt-0.5" />
@@ -312,6 +371,75 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
         {/* 3. BILL DRAFT (Confirmation + Clarification + Edit) */}
         {card.kind === 'bill_draft' && (
           <>
+            {stockIssues.length > 0 ? (
+              <div className="space-y-2 rounded-2xl border border-red-300 bg-red-50 p-3 text-red-950">
+                {stockIssues.map((issue) => (
+                  (() => {
+                    const product =
+                      products.find((candidate) => candidate.id === issue.productId) ??
+                      card.items.find((item) => item.product?.id === issue.productId)?.product;
+                    const name = getLocalizedName(product, lang) || issue.productName;
+                    const unit = product ? getLocalizedUnit(product.unit, lang) : '';
+                    const unavailable = roundStockQuantity(
+                      issue.requestedQty - issue.availableStock
+                    );
+                    return (
+                      <div key={issue.productId} className="space-y-2">
+                        <p role="alert" className="text-sm font-bold">
+                          {issue.availableStock === 0
+                            ? t.noStockAvailable.replace('{name}', name)
+                            : t.stockShortageBreakdown
+                                .replace('{remaining}', String(issue.availableStock))
+                                .replace(/\{unit\}/g, unit)
+                                .replace('{unavailable}', String(unavailable))}
+                        </p>
+                        {issue.availableStock > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => useAvailableStock(issue.productId)}
+                            className="w-full rounded-xl bg-red-800 px-3 py-2 text-sm font-bold text-white"
+                          >
+                            {t.billAvailable
+                              .replace('{remaining}', String(issue.availableStock))
+                              .replace('{unit}', unit)}
+                          </button>
+                        ) : hasOtherInStockItem(issue.productId) ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateDraftBill({
+                                ...card,
+                                items: card.items.filter(
+                                  (item) => item.product?.id !== issue.productId
+                                ),
+                              })
+                            }
+                            className="w-full rounded-xl border border-red-400 bg-white px-3 py-2 text-sm font-bold text-red-900"
+                          >
+                            {t.removeItem}
+                          </button>
+                        ) : null}
+                      </div>
+                    );
+                  })()
+                ))}
+                {(stockIssues.some((issue) => issue.availableStock > 0) ||
+                  !stockIssues.some(
+                    (issue) => issue.isOutOfStock && hasOtherInStockItem(issue.productId)
+                  )) && (
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="rounded-xl border border-red-400 bg-white px-4 py-2 text-sm font-bold text-red-900"
+                    >
+                      {t.cancel}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
             {/* Customer & Payment Mode Row */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-stone-100">
               <div>
@@ -712,7 +840,7 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                disabled={hasUnclearItem || card.items.length === 0}
+                disabled={hasUnclearItem || stockIssues.length > 0 || !hasBillableItems}
                 onClick={() => onConfirmBill(card)}
                 className="flex items-center justify-center gap-2 rounded-2xl bg-[#14532D] px-4 py-3.5 text-base font-bold text-white shadow-sm disabled:opacity-40 active:scale-[0.98]"
               >
@@ -735,7 +863,7 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
 
               <button
                 type="button"
-                disabled={hasUnclearItem || card.items.length === 0}
+                disabled={hasUnclearItem || stockIssues.length > 0 || !hasBillableItems}
                 onClick={() => {
                   const previewTx: Transaction = {
                     id: 'preview',
@@ -744,7 +872,7 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
                     customerName: card.customerName,
                     paymentMode: card.paymentMode,
                     items: card.items
-                      .filter((i) => i.product && i.quantity !== null)
+                      .filter((i) => i.product && i.quantity !== null && i.quantity > 0)
                       .map((i) => ({
                         productId: i.product!.id,
                         productName: i.product!.name,
@@ -779,6 +907,8 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
                 {t.upiPay}
               </button>
             </div>
+              </>
+            )}
           </>
         )}
 
@@ -1263,6 +1393,66 @@ export const VoiceResponseCard: React.FC<VoiceResponseCardProps> = ({
                     {t.confirmInventoryRestock}
                   </button>
                 )}
+              </>
+            )}
+          </div>
+        )}
+
+        {card.kind === 'inventory_delete_draft' && (
+          <div className="space-y-3">
+            <p className="text-sm font-extrabold uppercase tracking-wide text-amber-900">
+              {t.deleteProductTitle}
+            </p>
+            {card.ambiguousMatches && card.ambiguousMatches.length > 1 ? (
+              <div className="space-y-2">
+                <p className="text-sm font-bold text-amber-900">{t.whichDeleteItem}</p>
+                {card.ambiguousMatches.map((product) => (
+                  <button
+                    key={product.id}
+                    type="button"
+                    onClick={() => onSelectInventoryDeleteProduct(product)}
+                    className="w-full flex items-center justify-between rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 font-bold text-[#1A241E]"
+                  >
+                    <span>{getLocalizedName(product, lang)}</span>
+                    <span>
+                      {product.stock} {getLocalizedUnit(product.unit, lang)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : !card.matchedProduct ? (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5">
+                <p className="text-sm font-bold text-amber-900">
+                  {t.couldNotFindStock} {card.productName}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-2xl bg-[#FAF8F4] border border-stone-200 p-3.5 space-y-2">
+                  <p className="text-lg font-extrabold text-[#1A241E]">
+                    {getLocalizedName(card.matchedProduct, lang)}
+                  </p>
+                  <p className="text-sm text-stone-700">
+                    {t.currentStock}: {card.matchedProduct.stock}{' '}
+                    {getLocalizedUnit(card.matchedProduct.unit, lang)}
+                  </p>
+                  <p className="text-sm text-amber-900">{t.deleteProductPrompt}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onConfirmInventoryDelete(card.matchedProduct!)}
+                  className="w-full flex items-center justify-center gap-2 rounded-2xl bg-red-700 py-3.5 text-base font-bold text-white active:scale-[0.98]"
+                >
+                  <Trash2 className="w-5 h-5" />
+                  {t.confirmDeleteProduct}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full rounded-2xl bg-stone-100 py-3 text-base font-bold text-stone-700"
+                >
+                  {TRANSLATIONS[lang].inventory.cancel}
+                </button>
               </>
             )}
           </div>
