@@ -562,6 +562,21 @@ const TEST_CASES: ParserCase[] = [
       }
     },
   },
+  {
+    id: 61,
+    category: 'split_payment',
+    lang: 'Hinglish',
+    utterance: 'Ramesh uncle 2 kg sugar, 50 cash diya, baki udhaar',
+    assertResult: (res) => {
+      expect(res.kind).toBe('bill');
+      if (res.kind === 'bill') {
+        expect(res.customerName).toBe('Ramesh Uncle');
+        expect(res.paymentMode).toBe('udhaar');
+        expect(res.cashPaid).toBe(50);
+        expect(res.items[0].product?.id).toBe('p1');
+      }
+    },
+  },
 
   // === 5. UDHAAR, DIRECT UDHAAR, BALANCE QUERIES & REPAYMENTS (39..50) ===
   {
